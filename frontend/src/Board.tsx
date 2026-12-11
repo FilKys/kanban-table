@@ -8,6 +8,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
+import { canScroll } from './can-scroll'
 import {
   SortableContext,
   horizontalListSortingStrategy,
@@ -329,7 +330,14 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
         )}
       </form>
 
-      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setDragKind(null); setOverId(null) }}>
+      <DndContext
+        sensors={sensors}
+        autoScroll={{ canScroll }}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => { setDragKind(null); setOverId(null) }}
+      >
         <SortableContext items={board.columns.map((column) => column.id)} strategy={horizontalListSortingStrategy}>
           <div className="columns-row">
             {board.columns.map((entry) => (
