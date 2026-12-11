@@ -6,6 +6,20 @@
       "status": "planned",
       "spec": "002",
       "slug": "fit-add-button"
+    },
+    {
+      "title": "Переименование колонки остаётся на доске",
+      "description": "Переименование колонки остаётся на доске",
+      "status": "planned",
+      "spec": "004",
+      "slug": "column-rename"
+    },
+    {
+      "title": "Доска остаётся после добавления карточки",
+      "description": "Доска остаётся после добавления карточки",
+      "status": "planned",
+      "spec": "003",
+      "slug": "fix-blank-after-card"
     }
   ]
 }
