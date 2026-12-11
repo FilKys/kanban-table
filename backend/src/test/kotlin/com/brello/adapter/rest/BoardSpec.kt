@@ -42,18 +42,22 @@ class BoardSpec : BrelloHttpSpec() {
         }
 
         "POST /api/boards with an empty or too long name does not save the board" {
+            // Сначала доказываем, что валидная доска с уникальным именем действительно
+            // сохраняется, — иначе проверки ниже были бы всегда истинны.
+            val validName = "Валидная-${System.nanoTime()}"
+            val board = createBoard(validName)
+            val boardId = board["id"].asText()
+            json.readTree(get("/api/boards/$boardId", cookie).body)["name"].asText() shouldBe validName
+
             post("/api/boards", """{"name":"   "}""", cookie).status shouldBe 400
             val tooLong = "x".repeat(121)
             post("/api/boards", """{"name":"$tooLong"}""", cookie).status shouldBe 400
             tooLong shouldHaveLength 121
 
             val names = json.readTree(get("/api/boards", cookie).body).map { it["name"].asText() }
-            // Демо-сид добавляет свои доски («Релиз», «Черновики»), поэтому проверяем
-            // только то, что плохие имена не сохранены, а хорошая доска есть.
-            names shouldContain "Релиз"
+            names shouldContain validName
             names shouldNotContain "   "
-            val longName = "x".repeat(121)
-            names shouldNotContain longName
+            names shouldNotContain tooLong
         }
 
         "DELETE /api/boards removes the board with its columns and cards" {

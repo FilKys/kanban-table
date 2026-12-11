@@ -81,9 +81,9 @@
 
 **Independent Test**: два параллельных переноса одной карточки оставляют одну карточку и один порядок; описание, правившееся одновременно, на месте
 
-- [ ] T023 [US3] Написать падающие тесты на PostgreSQL в `backend/src/test/kotlin/com/brello/application/RaceSpec.kt`: два параллельных переноса одной карточки; два параллельных переноса разных карточек одной колонки; правка описания одновременно с переносом; чтение после этого у двух вызывающих совпадает
-- [ ] T024 [US3] Принять `POST /api/cards/{id}/move` с телом `{columnId, index}` в `backend/src/main/kotlin/com/brello/application/MoveCard.kt`. Индекс зажать в `0 … длина колонки назначения`. Перенос не меняет title, description, assignee
-- [ ] T025 [US3] Переставлять колонки через `POST /api/columns/{id}/move` в `backend/src/main/kotlin/com/brello/application/MoveColumn.kt` под той же блокировкой доски
+- [x] T023 [US3] Написать падающие тесты на PostgreSQL в `backend/src/test/kotlin/com/brello/application/RaceSpec.kt`: два параллельных переноса одной карточки; два параллельных переноса разных карточек одной колонки; правка описания одновременно с переносом; чтение после этого у двух вызывающих совпадает
+- [x] T024 [US3] Принять `POST /api/cards/{id}/move` с телом `{columnId, index}` в `backend/src/main/kotlin/com/brello/application/MoveCard.kt`. Индекс зажать в `0 … длина колонки назначения`. Перенос не меняет title, description, assignee
+- [x] T025 [US3] Переставлять колонки через `POST /api/columns/{id}/move` в `backend/src/main/kotlin/com/brello/application/MoveColumn.kt` под той же блокировкой доски
 
 **Checkpoint**: четыре теста зелёные, страницы перетаскивания ещё нет
 

@@ -3,6 +3,8 @@ package com.brello.adapter.persistence
 import com.brello.application.AssigneePatch
 import com.brello.application.BoardFilter
 import com.brello.application.BoardStore
+import com.brello.application.MoveCard
+import com.brello.application.MoveColumn
 import com.brello.application.NotFoundException
 import com.brello.application.ValidationException
 import com.brello.domain.Board
@@ -121,15 +123,13 @@ class JdbcBoardStore(
     ): Board {
         val boardId = boardIdOfColumn(columnId)
         return writeSnapshot(boardId) {
-            val ordered = columnIds(boardId)
-            val without = ordered.filterNot { it == columnId }
-            // После изъятия колонки итоговый список длиннее на один слот:
-            // допустимы позиции 0 … без.size.
-            val clamped = BoardRules.clampIndex(index, without.size)
+            // Порядок считает application-слой, адаптер только исполняет.
             val reordered =
-                without
-                    .toMutableList()
-                    .apply { add(clamped, columnId) }
+                MoveColumn.reorder(
+                    orderedColumnIds = columnIds(boardId),
+                    columnId = columnId,
+                    index = index,
+                )
             reordered.forEachIndexed { position, id ->
                 jdbc.update("UPDATE columns SET position = ? WHERE id = ?", position, id)
             }
@@ -221,21 +221,29 @@ class JdbcBoardStore(
             val targetBoardId = boardIdOfColumn(targetColumnId)
             if (targetBoardId != boardId) throw NotFoundException("Колонка не найдена")
             val sourceColumnId = columnIdOfCard(cardId)
-            val sameColumn = sourceColumnId == targetColumnId
-            val sourceWithout = cardIds(sourceColumnId).filterNot { it == cardId }
-            val insertInto = if (sameColumn) sourceWithout else cardIds(targetColumnId)
-            val clamped = BoardRules.clampIndex(index, insertInto.size)
-            val reordered =
-                insertInto
-                    .toMutableList()
-                    .apply { add(clamped, cardId) }
-            sourceWithout.forEachIndexed { position, id ->
-                jdbc.update("UPDATE cards SET position = ? WHERE id = ?", position, id)
+            // Порядок и зажим индекса считает application-слой, адаптер только исполняет.
+            val sourceIds = cardIds(sourceColumnId)
+            val move =
+                MoveCard.plan(
+                    cardId = cardId,
+                    sourceColumnId = sourceColumnId,
+                    targetColumnId = targetColumnId,
+                    index = index,
+                    sourceIds = sourceIds,
+                    // В ту же колонку списки совпадают — второй запрос не нужен.
+                    targetIds = if (sourceColumnId == targetColumnId) sourceIds else cardIds(targetColumnId),
+                )
+            // При переносе в ту же колонку перенумерация sourceOrder полностью
+            // перекрывается targetOrder — исполняем только её.
+            if (!move.sameColumn) {
+                move.sourceOrder.forEachIndexed { position, id ->
+                    jdbc.update("UPDATE cards SET position = ? WHERE id = ?", position, id)
+                }
             }
-            if (!sameColumn) {
+            if (!move.sameColumn) {
                 jdbc.update("UPDATE cards SET column_id = ? WHERE id = ?", targetColumnId, cardId)
             }
-            reordered.forEachIndexed { position, id ->
+            move.targetOrder.forEachIndexed { position, id ->
                 jdbc.update("UPDATE cards SET position = ? WHERE id = ?", position, id)
             }
         }
