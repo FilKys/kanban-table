@@ -48,6 +48,13 @@
       "status": "planned",
       "spec": "007",
       "slug": "column-inner-scroll"
+    },
+    {
+      "title": "Вид страницы как у short-form",
+      "description": "Вид страницы как у short-form",
+      "status": "planned",
+      "spec": "009",
+      "slug": "ui-polish"
     }
   ]
 }
