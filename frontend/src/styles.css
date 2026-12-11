@@ -96,13 +96,13 @@ body {
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
 }
 
-.scene > * {
+.scene > :not(.snow) {
   position: relative;
   z-index: 1;
 }
 
 /* Дети сцены входа тоже над снегом и фоном */
-.login-scene > * {
+.login-scene > :not(.snow) {
   position: relative;
   z-index: 1;
 }
@@ -196,11 +196,6 @@ body {
   box-shadow: 0 0 12px rgba(255, 43, 214, 0.4);
 }
 
-.snow-toggle:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: 3px;
-}
-
 /* Сцена после входа: контент сверху, колонки листаются вбок */
 .scene-app {
   display: block;
@@ -268,12 +263,11 @@ body {
   grid-row: 1;
 }
 
-/* Баннер в левой колонке: min-width: 0, чтобы длинный текст не распирал 1fr
-   и не сдвигал «Brello» с центра */
+/* Баннер в левой колонке: minmax(0, 1fr) трек не даёт длинному тексту
+   распирать колонку и сдвигать «Brello» с центра */
 .top-bar .banner {
   grid-column: 1;
   justify-self: start;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -293,14 +287,9 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-left: auto;
   min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.top-bar-actions .logout-button {
-  margin-left: 0;
 }
 
 .login-plate {
