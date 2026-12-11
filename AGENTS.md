@@ -4,7 +4,7 @@
 
 Spec Kit в `specs/001-brello-board/`. Других продуктовых спек нет. Номер фичи — имя каталога.
 
-Сначала читать `ARCHITECTURE.md`, затем `.specify/memory/constitution.md`. Вид страницы — `UI.md`. Шаги среза — `.zcode/skills/conveyor/SKILL.md`.
+Сначала читать `ARCHITECTURE.md`, затем `.specify/memory/constitution.md`. Вид страницы — `UI.md`. Шаги среза — `.zcode/skills/conveyor/SKILL.md`. Слой UI-теста страницы — `.zcode/skills/ui-testing/SKILL.md`.
 
 ## Кто пишет код
 
