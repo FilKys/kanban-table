@@ -386,6 +386,29 @@ function SortableColumn(props: SortableColumnProps) {
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [cardTitle, setCardTitle] = useState('')
+  // Один завершённый ввод = один PATCH: blur срабатывает и после submit, и после Escape.
+  const renameDoneRef = useRef(true)
+
+  function openRename() {
+    // Поле каждый раз открывается с именем, которое сейчас на колонке, а не с черновиком.
+    setName(column.name)
+    renameDoneRef.current = false
+    setRenaming(true)
+  }
+
+  function finishRename() {
+    if (renameDoneRef.current) return
+    renameDoneRef.current = true
+    const trimmed = name.trim()
+    // Пустое имя или совпадающее с текущим после обрезки — без запроса.
+    if (trimmed !== '' && trimmed !== column.name) void props.onRename(column.id, trimmed)
+    setRenaming(false)
+  }
+
+  function cancelRename() {
+    renameDoneRef.current = true
+    setRenaming(false)
+  }
   const [creatingCard, setCreatingCard] = useState(false)
 
   const visibleCards = column.cards.filter((card) => matchesCard(card, filter))
@@ -406,8 +429,7 @@ function SortableColumn(props: SortableColumnProps) {
               className="inline-form"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (name.trim() !== '') void props.onRename(column.id, name.trim())
-                setRenaming(false)
+                finishRename()
               }}
             >
               <input
@@ -416,7 +438,10 @@ function SortableColumn(props: SortableColumnProps) {
                 autoFocus
                 aria-label="Название колонки"
                 onChange={(event) => setName(event.target.value)}
-                onBlur={() => setRenaming(false)}
+                onBlur={finishRename}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') cancelRename()
+                }}
               />
             </form>
           ) : (
@@ -432,7 +457,7 @@ function SortableColumn(props: SortableColumnProps) {
           >
             ⠿
           </button>
-          <button className="quiet-button" type="button" onClick={() => setRenaming(true)}>
+          <button className="quiet-button" type="button" onClick={openRename}>
             Переименовать
           </button>
           <button
