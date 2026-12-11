@@ -133,12 +133,39 @@ describe('T010: ряд колонок листается внутри окна',
     plate.click()
     const row = await waitFor('.columns-row')
 
+    // Сценарий приёмки 2: центровка шапки та же, что на списке досок (T012),
+    // проверяем её и на открытой доске.
+    const scene = await waitFor('.scene')
+    const sceneRect = scene.getBoundingClientRect()
+    const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
+    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+
+    const titleCenter = (titleRect.left + titleRect.right) / 2
+    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
+    expect(
+      Math.abs(titleCenter - sceneCenter),
+      `на открытой доске «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    const padding = parseFloat(getComputedStyle(scene).paddingRight)
+    const sceneRightEdge = sceneRect.right - padding
+    expect(
+      Math.abs(logoutRect.right - sceneRightEdge),
+      `на открытой доске «Выйти» должен стоять у правого края сцены: край кнопки ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    const titleVerticalCenter = (titleRect.top + titleRect.bottom) / 2
+    const logoutVerticalCenter = (logoutRect.top + logoutRect.bottom) / 2
+    expect(
+      Math.abs(titleVerticalCenter - logoutVerticalCenter),
+      `на открытой доске заголовок и «Выйти» должны быть вровень по высоте: расхождение центров ${Math.abs(titleVerticalCenter - logoutVerticalCenter).toFixed(1)}px`,
+    ).toBeLessThanOrEqual(6)
+
     expect(
       row.scrollWidth,
       `ряд колонок должен быть шире окна, чтобы листаться (scrollWidth=${row.scrollWidth}, clientWidth=${row.clientWidth})`,
     ).toBeGreaterThan(row.clientWidth)
 
-    const scene = await waitFor('.scene')
     // overflow: clip — сцена не скроллится сама (scrollLeft не меняется)…
     scene.scrollLeft = 50
     expect(

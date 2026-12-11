@@ -44,6 +44,7 @@ afterEach(() => {
   root = null
   container.remove()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 async function mountSnow(enabled: boolean): Promise<void> {
@@ -118,5 +119,4 @@ test('prefers-reduced-motion: reduce — снежинок нет', async () => {
   })
 
   expect(flakeCount()).toBe(0)
-  vi.unstubAllGlobals()
 })
