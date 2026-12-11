@@ -17,7 +17,7 @@
 
 **Purpose**: DOM-окружение для уже стоящего Vitest. Схему и сервер не трогать.
 
-- [ ] T001 Добавить devDependency `happy-dom` в `frontend/package.json`, чтобы тест страницы монтировал React
+- [x] T001 Добавить devDependency `happy-dom` в `frontend/package.json`, чтобы тест страницы монтировал React
 
 ---
 
@@ -37,11 +37,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] Написать падающий тест в `frontend/src/Board.createCard.test.tsx` (окружение `happy-dom`, моки `frontend/src/api.ts` и `frontend/src/live.ts`). Успешный `POST /api/columns/{columnId}/cards` возвращает карточку без `columns`: title 1–200 символов, description `""`, assigneeId пустой, labelIds пустой, position в конце колонки. Следующее `GET /api/boards/{boardId}` без query возвращает доску с этой карточкой. После подтверждения на экране остаются название доски и новая карточка. Ответ `400` на title длиннее 200 символов не подменяет доску и показывает текст отказа. На текущем `createCard` тест красный.
+- [x] T002 [US1] Написать падающий тест в `frontend/src/Board.createCard.test.tsx` (окружение `happy-dom`, моки `frontend/src/api.ts` и `frontend/src/live.ts`). Успешный `POST /api/columns/{columnId}/cards` возвращает карточку без `columns`: title 1–200 символов, description `""`, assigneeId пустой, labelIds пустой, position в конце колонки. Следующее `GET /api/boards/{boardId}` без query возвращает доску с этой карточкой. После подтверждения на экране остаются название доски и новая карточка. Ответ `400` на title длиннее 200 символов не подменяет доску и показывает текст отказа. На текущем `createCard` тест красный.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] В `frontend/src/Board.tsx` не класть тело `201` в состояние доски. После успешного `POST` прочитать `GET /api/boards/{boardId}` без query и отдать снимок в `applyBoard`. При отказе или обрыве оставить прежнюю доску и показать `actionError`. Поле ввода очистить только после успеха.
+- [x] T003 [US1] В `frontend/src/Board.tsx` не класть тело `201` в состояние доски. После успешного `POST` прочитать `GET /api/boards/{boardId}` без query и отдать снимок в `applyBoard`. При отказе или обрыве оставить прежнюю доску и показать `actionError`. Поле ввода очистить только после успеха.
 
 **Checkpoint**: Автор добавляет карточку и вторую следом, экран не пустой.
 
@@ -55,11 +55,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T004 [US2] В `frontend/src/Board.createCard.test.tsx` добавить случай снимка: `onSnapshot` получает доску целиком с новой карточкой (title 1–200, description `""`, без исполнителя и меток, в конце колонки). На экране остаются название доски и эта карточка. Этот случай зелёный и до правки `createCard`.
+- [x] T004 [US2] В `frontend/src/Board.createCard.test.tsx` добавить случай снимка: `onSnapshot` получает доску целиком с новой карточкой (title 1–200, description `""`, без исполнителя и меток, в конце колонки). На экране остаются название доски и эта карточка. Этот случай зелёный и до правки `createCard`.
 
 ### Implementation for User Story 2
 
-- [ ] T005 [US2] Не менять разбор снимка в `frontend/src/live.ts`: сообщение `snapshot` по-прежнему отдаёт доску целиком в `onSnapshot`, без отбрасывания карточек.
+- [x] T005 [US2] Не менять разбор снимка в `frontend/src/live.ts`: сообщение `snapshot` по-прежнему отдаёт доску целиком в `onSnapshot`, без отбрасывания карточек.
 
 **Checkpoint**: US1 и US2 проходят независимо. Снимок не фильтрует карточки.
 
@@ -69,7 +69,7 @@
 
 **Purpose**: Сценарии quickstart.
 
-- [ ] T006 Пройти сценарии из `specs/003-fix-blank-after-card/quickstart.md` и `npm test` в `frontend/package.json`
+- [x] T006 Пройти сценарии из `specs/003-fix-blank-after-card/quickstart.md` и `npm test` в `frontend/package.json`
 
 ---
 
