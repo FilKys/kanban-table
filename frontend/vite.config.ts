@@ -10,5 +10,6 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: true,
+    css: true,
   },
 })
