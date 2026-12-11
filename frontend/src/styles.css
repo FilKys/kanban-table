@@ -508,6 +508,16 @@ body {
 .inline-form {
   display: flex;
   gap: 8px;
+  min-width: 0;
+}
+
+.inline-form .field {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.inline-form .quiet-button {
+  flex: 0 0 auto;
 }
 
 .field-compact {
