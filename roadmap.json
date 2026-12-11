@@ -20,6 +20,13 @@
       "status": "planned",
       "spec": "003",
       "slug": "fix-blank-after-card"
+    },
+    {
+      "title": "Страница не уезжает при переносе колонки",
+      "description": "Страница не уезжает при переносе колонки",
+      "status": "planned",
+      "spec": "005",
+      "slug": "column-drag-no-page-shift"
     }
   ]
 }
