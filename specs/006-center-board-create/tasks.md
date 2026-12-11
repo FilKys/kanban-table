@@ -40,11 +40,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] Написать падающий Vitest в `frontend/src/board-create.test.ts`: прочитать текст `frontend/src/styles.css` и проверить, что в правиле `.board-create` есть `align-items: center`, а у `.board-create .primary-button` есть `margin-top: 0`. Тест обязан быть красным на текущем `frontend/src/styles.css`. Новых npm-зависимостей не добавлять.
+- [x] T001 [US1] Написать падающий Vitest в `frontend/src/board-create.test.ts`: прочитать текст `frontend/src/styles.css` и проверить, что в правиле `.board-create` есть `align-items: center`, а у `.board-create .primary-button` есть `margin-top: 0`. Тест обязан быть красным на текущем `frontend/src/styles.css`. Новых npm-зависимостей не добавлять.
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] В `frontend/src/styles.css` добавить `align-items: center` в `.board-create` и правило `.board-create .primary-button { margin-top: 0; }`, чтобы `frontend/src/board-create.test.ts` стал зелёным. Не менять глобальный `.primary-button { margin-top: 12px }`, `.sheet-actions .primary-button` и разметку в `frontend/src/BoardList.tsx`: непустое название создаёт доску и очищает поле, пустое название доску не создаёт.
+- [x] T002 [US1] В `frontend/src/styles.css` добавить `align-items: center` в `.board-create` и правило `.board-create .primary-button { margin-top: 0; }`, чтобы `frontend/src/board-create.test.ts` стал зелёным. Не менять глобальный `.primary-button { margin-top: 12px }`, `.sheet-actions .primary-button` и разметку в `frontend/src/BoardList.tsx`: непустое название создаёт доску и очищает поле, пустое название доску не создаёт.
 
 **Checkpoint**: тест зелёный, ряд выровнен по высоте, создание доски прежнее
 

@@ -266,8 +266,13 @@ body {
 
 .board-create {
   display: flex;
+  align-items: center;
   gap: 12px;
   margin-bottom: 20px;
+}
+
+.board-create .primary-button {
+  margin-top: 0;
 }
 
 .board-create .field {
