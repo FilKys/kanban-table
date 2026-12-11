@@ -54,10 +54,11 @@ class JdbcBoardStore(
         return found.isNotEmpty()
     }
 
+    // Чтение в одной транзакции: ревизия и содержимое снимка из одной ревизии.
     override fun readBoard(
         boardId: UUID,
         filter: BoardFilter,
-    ): Board? = loadBoard(boardId, filter)
+    ): Board? = transactions.execute { loadBoard(boardId, filter) }
 
     override fun createBoard(name: String): Board {
         val boardId = UUID.randomUUID()
@@ -311,9 +312,26 @@ class JdbcBoardStore(
             )
         }
 
-    override fun deleteLabel(labelId: UUID) {
+    override fun boardIdByColumn(columnId: UUID): UUID? =
+        jdbc
+            .query(
+                "SELECT board_id FROM columns WHERE id = ?",
+                { rs, _ -> rs.getObject("board_id", UUID::class.java) },
+                columnId,
+            ).firstOrNull()
+
+    override fun boardIdByCard(cardId: UUID): UUID? =
+        jdbc
+            .query(
+                "SELECT c.board_id FROM columns c JOIN cards k ON k.column_id = c.id WHERE k.id = ?",
+                { rs, _ -> rs.getObject("board_id", UUID::class.java) },
+                cardId,
+            ).firstOrNull()
+
+    override fun deleteLabel(labelId: UUID): List<UUID> {
         // Карточки теряют метку — это запись в их досках: блокируем и растим ревизию каждой затронутой.
-        transactions.execute {
+        // Затронутые доски возвращаются из транзакции — без гонки с параллельной привязкой метки.
+        return transactions.execute {
             requireLabel(labelId)
             val affectedBoards =
                 jdbc.query(
@@ -329,7 +347,8 @@ class JdbcBoardStore(
                 )
             affectedBoards.forEach { lockAndBump(it) }
             jdbc.update("DELETE FROM labels WHERE id = ?", labelId)
-        }
+            affectedBoards
+        } ?: throw IllegalStateException("Пустая транзакция")
     }
 
     // ----- Запись с блокировкой доски -----

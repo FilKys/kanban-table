@@ -85,6 +85,10 @@ class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                     .permitAll()
+                    // Живой канал: только вошедшему; кука сессии работает в WS-хендшейке.
+                    // Хендшейк — GET, поэтому CSRF-фильтр на него не распространяется.
+                    .requestMatchers("/ws")
+                    .authenticated()
                     .anyRequest()
                     .authenticated()
             }.exceptionHandling { exceptions ->

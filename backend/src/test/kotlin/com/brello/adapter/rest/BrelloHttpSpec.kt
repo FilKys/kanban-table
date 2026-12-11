@@ -100,6 +100,9 @@ abstract class BrelloHttpSpec : FreeSpec() {
         port = (app as WebServerApplicationContext).webServer.port
     }
 
+    /** The random port the application is serving on, e.g. for WebSocket clients. */
+    protected fun restPort(): Int = port
+
     override suspend fun afterSpec(spec: Spec) {
         app.close()
         postgres?.stop()

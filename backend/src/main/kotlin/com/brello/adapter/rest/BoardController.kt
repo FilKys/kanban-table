@@ -4,11 +4,6 @@ import com.brello.application.AssigneePatch
 import com.brello.application.BoardFilter
 import com.brello.application.BoardService
 import com.brello.application.ValidationException
-import com.brello.domain.Board
-import com.brello.domain.BoardSummary
-import com.brello.domain.Card
-import com.brello.domain.Column
-import com.brello.domain.Label
 import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -22,53 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
-data class BoardResponse(
-    val id: UUID,
-    val name: String,
-    val revision: Int,
-    val columns: List<ColumnResponse>,
-)
-
-data class ColumnResponse(
-    val id: UUID,
-    val name: String,
-    val position: Int,
-    val cards: List<CardResponse>,
-)
-
-data class CardResponse(
-    val id: UUID,
-    val title: String,
-    val description: String,
-    val position: Int,
-    val assigneeId: UUID?,
-    val labelIds: List<UUID>,
-)
-
-data class BoardSummaryResponse(
-    val id: UUID,
-    val name: String,
-    val revision: Int,
-)
-
-data class LabelResponse(
-    val id: UUID,
-    val name: String,
-    val color: String,
-)
-
-data class MoveColumnRequest(
-    val index: Int,
-)
-
-data class MoveCardRequest(
-    val columnId: UUID,
-    val index: Int,
-)
-
-data class AttachLabelRequest(
-    val labelId: UUID,
-)
+// DTO и маппинг toResponse() живут в BoardResponses.kt — общие с живым каналом /ws.
 
 @RestController
 class BoardController(
@@ -278,14 +227,4 @@ class BoardController(
             )
         }
     }
-
-    private fun BoardSummary.toResponse() = BoardSummaryResponse(id, name, revision)
-
-    private fun Board.toResponse() = BoardResponse(id, name, revision, columns.map { it.toResponse() })
-
-    private fun Column.toResponse() = ColumnResponse(id, name, position, cards.map { it.toResponse() })
-
-    private fun Card.toResponse() = CardResponse(id, title, description, position, assigneeId, labelIds)
-
-    private fun Label.toResponse() = LabelResponse(id, name, color.value)
 }

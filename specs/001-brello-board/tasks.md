@@ -95,9 +95,9 @@
 
 **Independent Test**: клиент с меньшей `revision` получает снимок, равный `GET /api/boards/{id}`; второй подписчик получает снимок после правки описания и после переноса
 
-- [ ] T026 [US4] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/realtime/CatchUpSpec.kt` по `contracts/realtime.md`
-- [ ] T027 [US4] Принять `watch` и слать `snapshot` из `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` на пути `/ws`
-- [ ] T028 [US4] После каждой зафиксированной записи доски звать рассылку из `backend/src/main/kotlin/com/brello/application/BoardService.kt`, не меняя правила переноса
+- [x] T026 [US4] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/realtime/CatchUpSpec.kt` по `contracts/realtime.md`
+- [x] T027 [US4] Принять `watch` и слать `snapshot` из `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` на пути `/ws`
+- [x] T028 [US4] После каждой зафиксированной записи доски звать рассылку из `backend/src/main/kotlin/com/brello/application/BoardService.kt`, не меняя правила переноса
 
 **Checkpoint**: обрыв догоняется снимком, совпадающим с базой
 

@@ -1,0 +1,146 @@
+package com.brello.adapter.realtime
+
+import com.brello.adapter.rest.toResponse
+import com.brello.application.BoardBroadcaster
+import com.brello.application.BoardFilter
+import com.brello.application.BoardService
+import com.brello.domain.Board
+import com.fasterxml.jackson.databind.ObjectMapper
+import jakarta.annotation.PreDestroy
+import org.apache.tomcat.websocket.WsSession
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Component
+import org.springframework.web.socket.CloseStatus
+import org.springframework.web.socket.TextMessage
+import org.springframework.web.socket.WebSocketSession
+import org.springframework.web.socket.adapter.standard.StandardWebSocketSession
+import org.springframework.web.socket.handler.TextWebSocketHandler
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Живой канал /ws по contracts/realtime.md. Принимает watch {boardId, revision},
+ * регистрирует подписчика доски и отсылает снимок, если ревизия клиента отстала.
+ * Реализует порт BoardBroadcaster: рассылает подписчикам доски свежий снимок
+ * после каждой зафиксированной записи.
+ *
+ * Согласование ревизий: подписка, чтение снимка и приём задач рассылки идут
+ * под локом на доску, поэтому параллельная запись не оставляет подписчика
+ * на устаревшей ревизии и снимок не «откатывается».
+ */
+@Component
+class BoardSocket(
+    @Lazy private val boardService: BoardService,
+    private val json: ObjectMapper,
+) : TextWebSocketHandler(),
+    BoardBroadcaster {
+    /** Подписчики доски; сессия может смотреть только одну доску — последнюю из watch. */
+    private val subscribers = ConcurrentHashMap<UUID, MutableSet<WebSocketSession>>()
+
+    /** Лок на доску: watch-подписка+снимок и boardChanged не перемешиваются. */
+    private val locks = ConcurrentHashMap<UUID, Any>()
+
+    /** Рассылка вне потока пишущего: однопоточный исполнитель, порядок задач сохраняется. */
+    private val sender: ExecutorService =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "brello-board-broadcast").apply { isDaemon = true }
+        }
+
+    override fun afterConnectionEstablished(session: WebSocketSession) {
+        // Ограничиваем блокирующую отправку таймаутом контейнера, чтобы отвалившийся
+        // подписчик не держал поток рассылки до общего таймаута Tomcat.
+        runCatching {
+            val native =
+                (session as? StandardWebSocketSession)?.nativeSession as? WsSession
+            native?.userProperties?.put(BLOCKING_SEND_TIMEOUT, SEND_TIMEOUT_MS)
+        }
+    }
+
+    override fun handleTextMessage(
+        session: WebSocketSession,
+        message: TextMessage,
+    ) {
+        val payload = runCatching { json.readTree(message.payload) }.getOrNull() ?: return
+        if (payload["type"]?.asText() != "watch") return
+        val boardId =
+            runCatching { UUID.fromString(payload["boardId"]?.asText()) }.getOrNull() ?: return
+        val requestedRevision =
+            payload["revision"]?.takeIf { it.isNumber }?.asInt()
+
+        val lock = locks.computeIfAbsent(boardId) { Any() }
+        synchronized(lock) {
+            // Подписка до чтения снимка: запись, зафиксированная параллельно,
+            // разошлётся после коммита и не потеряется между снимком и подпиской.
+            subscribers.values.forEach { it.remove(session) }
+            subscribers.computeIfAbsent(boardId) { ConcurrentHashMap.newKeySet() }.add(session)
+
+            val board =
+                runCatching { boardService.readBoard(boardId, NO_FILTER) }.getOrNull() ?: return
+
+            // revision 0 — клиент ещё ничего не показывает, снимок нужен всегда;
+            // равная ненулевая ревизия — снимок не шлётся (contracts/realtime.md).
+            if (requestedRevision == null || requestedRevision <= 0 || requestedRevision < board.revision) {
+                enqueue(session, snapshot(board))
+            }
+        }
+    }
+
+    override fun afterConnectionClosed(
+        session: WebSocketSession,
+        status: CloseStatus,
+    ) {
+        subscribers.values.forEach { it.remove(session) }
+    }
+
+    override fun boardChanged(boardId: UUID) {
+        val lock = locks.computeIfAbsent(boardId) { Any() }
+        synchronized(lock) {
+            val current = subscribers[boardId].orEmpty().filter { it.isOpen }
+            if (current.isEmpty()) return
+            // Снимок читается в одной транзакции: ревизия и содержимое из одной ревизии.
+            val board = runCatching { boardService.readBoard(boardId, NO_FILTER) }.getOrNull() ?: return
+            val message = snapshot(board)
+            current.forEach { enqueue(it, message) }
+        }
+    }
+
+    @PreDestroy
+    fun shutdown() {
+        sender.shutdown()
+    }
+
+    /** Тот же JSON, что отдаёт GET /api/boards/{id} без фильтра. */
+    private fun snapshot(board: Board): String {
+        val payload =
+            linkedMapOf(
+                "type" to "snapshot",
+                "revision" to board.revision,
+                "board" to board.toResponse(),
+            )
+        return json.writeValueAsString(payload)
+    }
+
+    /** Задача в очередь исполнителя; постановка под локом сохраняет порядок на доску. */
+    private fun enqueue(
+        session: WebSocketSession,
+        payload: String,
+    ) {
+        if (session.isOpen) {
+            sender.execute {
+                runCatching {
+                    synchronized(session) { session.sendMessage(TextMessage(payload)) }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val NO_FILTER = BoardFilter(assigneeId = null, assigneeNone = false, labelIds = emptyList())
+
+        /** Свойство Tomcat: таймаут блокирующей отправки, мс. */
+        const val BLOCKING_SEND_TIMEOUT = "org.apache.tomcat.websocket.BLOCKING_SEND_TIMEOUT"
+        const val SEND_TIMEOUT_MS = 5_000L
+    }
+}

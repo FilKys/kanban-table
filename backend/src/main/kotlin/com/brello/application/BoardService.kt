@@ -108,7 +108,14 @@ interface BoardStore {
 
     fun listLabels(): List<Label>
 
-    fun deleteLabel(labelId: UUID)
+    /** Удаляет метку и возвращает доски, чья ревизия выросла (чтение из транзакции удаления). */
+    fun deleteLabel(labelId: UUID): List<UUID>
+
+    /** Идентификатор доски, к которой относится колонка; null, если колонки нет. */
+    fun boardIdByColumn(columnId: UUID): UUID?
+
+    /** Идентификатор доски, к которой относится карточка; null, если карточки нет. */
+    fun boardIdByCard(cardId: UUID): UUID?
 }
 
 /** Правка исполнителя карточки: поле может отсутствовать, быть null или задавать пользователя. */
@@ -125,6 +132,7 @@ sealed interface AssigneePatch {
 @Service
 class BoardService(
     private val store: BoardStore,
+    private val broadcaster: BoardBroadcaster,
 ) {
     fun listBoards(): List<BoardSummary> = store.listBoards()
 
@@ -135,7 +143,9 @@ class BoardService(
 
     fun createBoard(name: String): Board {
         val validName = validName(name, BoardRules.BOARD_NAME_MAX, "Название доски")
-        return store.createBoard(validName)
+        val board = store.createBoard(validName)
+        broadcaster.boardChanged(board.id)
+        return board
     }
 
     fun renameBoard(
@@ -143,7 +153,9 @@ class BoardService(
         name: String,
     ): Board {
         val validName = validName(name, BoardRules.BOARD_NAME_MAX, "Название доски")
-        return store.renameBoard(boardId, validName)
+        val board = store.renameBoard(boardId, validName)
+        broadcaster.boardChanged(board.id)
+        return board
     }
 
     fun deleteBoard(boardId: UUID) = store.deleteBoard(boardId)
@@ -153,7 +165,9 @@ class BoardService(
         name: String,
     ): Board {
         val validName = validName(name, BoardRules.COLUMN_NAME_MAX, "Название колонки")
-        return store.createColumn(boardId, validName)
+        val board = store.createColumn(boardId, validName)
+        broadcaster.boardChanged(board.id)
+        return board
     }
 
     fun renameColumn(
@@ -161,15 +175,17 @@ class BoardService(
         name: String,
     ): Board {
         val validName = validName(name, BoardRules.COLUMN_NAME_MAX, "Название колонки")
-        return store.renameColumn(columnId, validName)
+        val board = store.renameColumn(columnId, validName)
+        broadcaster.boardChanged(board.id)
+        return board
     }
 
     fun moveColumn(
         columnId: UUID,
         index: Int,
-    ): Board = store.moveColumn(columnId, index)
+    ): Board = store.moveColumn(columnId, index).also { broadcaster.boardChanged(it.id) }
 
-    fun deleteColumn(columnId: UUID): Board = store.deleteColumn(columnId)
+    fun deleteColumn(columnId: UUID): Board = store.deleteColumn(columnId).also { broadcaster.boardChanged(it.id) }
 
     fun createCard(
         columnId: UUID,
@@ -183,7 +199,9 @@ class BoardService(
                 "Название карточки",
             )
         val validDescription = validDescription(description ?: "")
-        return store.createCard(columnId, validTitle, validDescription)
+        val card = store.createCard(columnId, validTitle, validDescription)
+        store.boardIdByColumn(columnId)?.let { broadcaster.boardChanged(it) }
+        return card
     }
 
     fun patchCard(
@@ -204,26 +222,34 @@ class BoardService(
                     }
                 else -> patch
             }
-        return store.patchCard(cardId, validTitle, validDescription, validAssignee)
+        val card = store.patchCard(cardId, validTitle, validDescription, validAssignee)
+        store.boardIdByCard(cardId)?.let { broadcaster.boardChanged(it) }
+        return card
     }
 
     fun moveCard(
         cardId: UUID,
         targetColumnId: UUID,
         index: Int,
-    ): Board = store.moveCard(cardId, targetColumnId, index)
+    ): Board = store.moveCard(cardId, targetColumnId, index).also { broadcaster.boardChanged(it.id) }
 
-    fun deleteCard(cardId: UUID): Board = store.deleteCard(cardId)
+    fun deleteCard(cardId: UUID): Board = store.deleteCard(cardId).also { broadcaster.boardChanged(it.id) }
 
     fun attachLabel(
         cardId: UUID,
         labelId: UUID,
-    ) = store.attachLabel(cardId, labelId)
+    ) {
+        store.attachLabel(cardId, labelId)
+        store.boardIdByCard(cardId)?.let { broadcaster.boardChanged(it) }
+    }
 
     fun detachLabel(
         cardId: UUID,
         labelId: UUID,
-    ) = store.detachLabel(cardId, labelId)
+    ) {
+        store.detachLabel(cardId, labelId)
+        store.boardIdByCard(cardId)?.let { broadcaster.boardChanged(it) }
+    }
 
     fun createLabel(
         name: String,
@@ -236,7 +262,9 @@ class BoardService(
 
     fun listLabels(): List<Label> = store.listLabels()
 
-    fun deleteLabel(labelId: UUID) = store.deleteLabel(labelId)
+    fun deleteLabel(labelId: UUID) {
+        store.deleteLabel(labelId).forEach { broadcaster.boardChanged(it) }
+    }
 
     private fun validName(
         raw: String,
