@@ -27,6 +27,13 @@
       "status": "planned",
       "spec": "005",
       "slug": "column-drag-no-page-shift"
+    },
+    {
+      "title": "Кнопка «Создать» по центру высоты",
+      "description": "Кнопка «Создать» по центру высоты",
+      "status": "planned",
+      "spec": "006",
+      "slug": "center-board-create"
     }
   ]
 }
