@@ -34,6 +34,20 @@
       "status": "planned",
       "spec": "006",
       "slug": "center-board-create"
+    },
+    {
+      "title": "Допуск к доске",
+      "description": "Допуск к доске",
+      "status": "planned",
+      "spec": "008",
+      "slug": "board-access"
+    },
+    {
+      "title": "Скролл карточек внутри колонки",
+      "description": "Скролл карточек внутри колонки",
+      "status": "planned",
+      "spec": "007",
+      "slug": "column-inner-scroll"
     }
   ]
 }
