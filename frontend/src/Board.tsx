@@ -187,13 +187,23 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
     }
   }
 
-  async function createCard(columnId: string, title: string) {
+  async function createCard(columnId: string, title: string): Promise<boolean> {
     setActionError(null)
     try {
-      applyBoard(await apiSendJson<Board>('POST', `/api/columns/${columnId}/cards`, { title }))
+      // Создание карточки возвращает только карточку — после 201 перечитываем доску целиком.
+      await apiSendJson<Card>('POST', `/api/columns/${columnId}/cards`, { title })
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
+      return false
     }
+    try {
+      const next = await apiGet<Board>(`/api/boards/${boardId}`)
+      applyBoard(next)
+    } catch (error) {
+      // Карточка уже создана, но снимок доски не получен — доску не трогаем, показываем ошибку.
+      setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
+    }
+    return true
   }
 
   function patchCard(next: Card) {
@@ -361,7 +371,7 @@ type SortableColumnProps = {
   overId: string | null
   onRename: (columnId: string, name: string) => Promise<void>
   onDelete: (columnId: string) => Promise<void>
-  onCreateCard: (columnId: string, title: string) => Promise<void>
+  onCreateCard: (columnId: string, title: string) => Promise<boolean>
   onOpenCard: (cardId: string) => void
   onDeleteCard: (cardId: string) => Promise<void>
 }
@@ -376,6 +386,7 @@ function SortableColumn(props: SortableColumnProps) {
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(column.name)
   const [cardTitle, setCardTitle] = useState('')
+  const [creatingCard, setCreatingCard] = useState(false)
 
   const visibleCards = column.cards.filter((card) => matchesCard(card, filter))
   const showGap = dragKind?.type === 'column' && overId === column.id && dragKind.columnId !== column.id
@@ -455,9 +466,13 @@ function SortableColumn(props: SortableColumnProps) {
           onSubmit={(event) => {
             event.preventDefault()
             const title = cardTitle.trim()
-            if (title !== '') {
-              void props.onCreateCard(column.id, title)
-              setCardTitle('')
+            if (title !== '' && !creatingCard) {
+              setCreatingCard(true)
+              // Поле чистим после успеха и только если автор не начал вводить новый заголовок.
+              void props.onCreateCard(column.id, title).then((ok) => {
+                setCreatingCard(false)
+                if (ok) setCardTitle((current) => (current.trim() === title ? '' : current))
+              })
             }
           }}
         >
@@ -468,7 +483,7 @@ function SortableColumn(props: SortableColumnProps) {
             value={cardTitle}
             onChange={(event) => setCardTitle(event.target.value)}
           />
-          <button className="quiet-button" type="submit">
+          <button className="quiet-button" type="submit" disabled={creatingCard}>
             Добавить
           </button>
         </form>
