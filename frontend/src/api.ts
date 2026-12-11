@@ -2,3 +2,72 @@ export function getCsrfToken(): string {
   const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/)
   return match ? decodeURIComponent(match[1]) : ''
 }
+
+// ----- Типы контракта (contracts/http.md, camelCase) -----
+
+export type BoardSummary = { id: string; name: string; revision: number }
+
+export type Card = {
+  id: string
+  title: string
+  description: string
+  position: number
+  assigneeId: string | null
+  labelIds: string[]
+}
+
+export type Column = { id: string; name: string; position: number; cards: Card[] }
+
+export type Board = { id: string; name: string; revision: number; columns: Column[] }
+
+export type Label = { id: string; name: string; color: string }
+
+// Демо-исполнители засеяны с фиксированными id (002-seed-users.yaml).
+export const ALFA_ID = '00000000-0000-0000-0000-000000000001'
+export const BETA_ID = '00000000-0000-0000-0000-000000000002'
+
+export function assigneeName(assigneeId: string | null): string {
+  if (assigneeId === ALFA_ID) return 'Альфа'
+  if (assigneeId === BETA_ID) return 'Бета'
+  return ''
+}
+
+export type AssigneeFilter = 'all' | 'alfa' | 'beta' | 'none'
+
+// ----- Запросы -----
+
+async function errorOf(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: string }
+    if (typeof body.message === 'string' && body.message !== '') return body.message
+  } catch {
+    // тело не JSON — берём общий текст
+  }
+  return `Ошибка ${response.status}`
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  const response = await fetch(path)
+  if (!response.ok) throw new Error(await errorOf(response))
+  return (await response.json()) as T
+}
+
+/** Меняющий запрос: CSRF-заголовок и JSON-тело. Возвращает ответ без разбора. */
+export async function apiSend(method: string, path: string, body?: unknown): Promise<Response> {
+  const response = await fetch(path, {
+    method,
+    headers: {
+      'X-XSRF-TOKEN': getCsrfToken(),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  if (!response.ok) throw new Error(await errorOf(response))
+  return response
+}
+
+/** Меняющий запрос, возвращающий JSON (например, полный снимок доски). */
+export async function apiSendJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await apiSend(method, path, body)
+  return (await response.json()) as T
+}

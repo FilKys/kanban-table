@@ -36,11 +36,72 @@ body {
 .scene {
   min-height: 100vh;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  /* safe center: если контент выше контейнера, он прижимается к верхнему краю,
+     а не уезжает за верх и не становится недостижимым при scrollY = 0 */
+  align-items: safe center;
+  justify-content: safe center;
   padding: 24px;
   background:
     linear-gradient(180deg, #0b0416 0%, var(--bg) 55%, #03010a 100%);
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Перспективная сетка с медленным дрейфом */
+.scene::before {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background-image:
+    linear-gradient(rgba(25, 230, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25, 230, 255, 0.08) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(600px) rotateX(52deg);
+  animation: grid-drift 24s linear infinite;
+  pointer-events: none;
+}
+
+/* Сканлайны и виньетка */
+.scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgba(3, 1, 10, 0.8) 100%);
+  pointer-events: none;
+}
+
+.scene > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes grid-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 64px;
+  }
+}
+
+/* Сцена после входа: контент сверху, колонки листаются вбок */
+.scene-app {
+  display: block;
+  padding: 24px 32px 56px;
+}
+
+.top-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.top-bar .logout-button {
+  margin-top: 0;
+  margin-left: auto;
 }
 
 .login-plate {
@@ -189,13 +250,421 @@ body {
   }
 }
 
+/* ----- Список досок ----- */
+
+.board-list {
+  max-width: 860px;
+}
+
+.section-title {
+  margin: 0 0 12px;
+  font-family: var(--font-title);
+  font-size: 22px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.board-create {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.board-create .field {
+  flex: 1;
+}
+
+.board-plates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.board-plate {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(90deg, rgba(25, 230, 255, 0.6), rgba(255, 43, 214, 0.6)) border-box;
+  box-shadow:
+    0 0 20px rgba(25, 230, 255, 0.1),
+    inset 0 1px 0 rgba(233, 230, 242, 0.1);
+}
+
+.board-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-name {
+  font-family: var(--font-text);
+  font-size: 18px;
+}
+
+.board-revision {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: rgba(233, 230, 242, 0.7);
+}
+
+.quiet-button {
+  padding: 8px 12px;
+  border: 1px solid var(--cyan);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.quiet-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.empty-note {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: rgba(233, 230, 242, 0.7);
+}
+
+/* ----- Доска ----- */
+
+.board-view {
+  min-width: 0;
+}
+
+.board-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.board-head .board-revision {
+  margin-left: auto;
+}
+
+.columns-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 16px;
+}
+
+.column {
+  flex: 0 0 auto;
+  width: 300px;
+  min-width: 260px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(25, 230, 255, 0.4);
+  background: rgba(10, 5, 18, 0.85);
+  box-shadow: inset 0 1px 0 rgba(233, 230, 242, 0.08);
+}
+
+.column.is-dragging {
+  border-color: var(--cyan);
+  box-shadow: 0 0 24px rgba(25, 230, 255, 0.45);
+}
+
+.column-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.column-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.card-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: rgba(233, 230, 242, 0.7);
+}
+
+.drag-handle {
+  border: none;
+  background: transparent;
+  color: var(--cyan);
+  font-size: 16px;
+  cursor: grab;
+  padding: 2px 6px;
+}
+
+.card-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.card {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(25, 230, 255, 0.25);
+  background: rgba(5, 2, 10, 0.85);
+}
+
+.card.is-dragging {
+  border-color: var(--cyan);
+  box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
+}
+
+.card-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-title {
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.card-description {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: rgba(233, 230, 242, 0.7);
+}
+
+.card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.card-assignee {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--cyan);
+}
+
+/* Щель вставки — градиент циан/маджента */
+.drop-gap {
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--magenta));
+  box-shadow: 0 0 12px rgba(25, 230, 255, 0.4), 0 0 12px rgba(255, 43, 214, 0.4);
+}
+
+.drop-gap-card {
+  height: 10px;
+  margin: -2px 0;
+}
+
+.drop-gap-column {
+  flex: 0 0 auto;
+  width: 10px;
+  align-self: stretch;
+}
+
+.new-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inline-form {
+  display: flex;
+  gap: 8px;
+}
+
+.field-compact {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+/* ----- Фильтр ----- */
+
+.filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(25, 230, 255, 0.3);
+  background: rgba(5, 2, 10, 0.92);
+}
+
+.filter-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ----- Метки ----- */
+
+.label-chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+
+.label-chip.chip-static {
+  cursor: default;
+}
+
+.chip-cyan {
+  border: 1px solid var(--cyan);
+}
+
+.chip-magenta {
+  border: 1px solid var(--magenta);
+}
+
+.chip-green {
+  border: 1px solid var(--green-saved);
+}
+
+.chip-amber {
+  border: 1px solid var(--amber);
+}
+
+.chip-off {
+  opacity: 0.45;
+}
+
+.chip-on {
+  opacity: 1;
+  box-shadow: 0 0 10px rgba(25, 230, 255, 0.25);
+}
+
+/* ----- Карточка плитой поверх доски ----- */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 24px;
+  background: rgba(3, 1, 10, 0.7);
+  backdrop-filter: blur(4px);
+  overflow-y: auto;
+}
+
+.sheet-plate {
+  width: min(100%, 520px);
+  padding: 32px 28px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(90deg, var(--cyan), var(--magenta)) border-box;
+  box-shadow:
+    0 0 32px rgba(25, 230, 255, 0.14),
+    0 0 56px rgba(255, 43, 214, 0.1),
+    inset 0 1px 0 rgba(233, 230, 242, 0.12);
+  backdrop-filter: blur(8px);
+  animation: edge-pulse 4s ease-in-out infinite;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-title {
+  margin: 0 0 8px;
+  font-family: var(--font-text);
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.sheet-description {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.sheet-labels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sheet-actions .primary-button {
+  margin-top: 0;
+}
+
+/* ----- Движение ----- */
+
 @media (prefers-reduced-motion: reduce) {
-  .login-plate {
+  .login-plate,
+  .sheet-plate {
+    animation: none;
+  }
+
+  .scene::before {
     animation: none;
   }
 
   .loading-stripe {
     animation: none;
     background: var(--cyan);
+  }
+
+  .card,
+  .column {
+    transition: none;
+    transform: none;
   }
 }
