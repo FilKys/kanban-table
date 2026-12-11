@@ -52,7 +52,9 @@ body {
    Раньше здесь был overflow-x: hidden — он делал сцену скролльным контейнером,
    и dnd-kit при драге к краю уезжал вместе с ней. clip обрезает переполнение
    (по обеим осям: фоновая сетка не должна раздувать высоту документа),
-   не делая сцену скролльной. Скроллится только ряд колонок. */
+   не делая сцену скролльной. Скроллится только ряд колонок.
+   То же для сцены входа: её ::before уходит влево/вправо на -50%. */
+.login-scene,
 .scene {
   overflow: clip;
   overflow-x: clip;
@@ -254,10 +256,16 @@ body {
 /* Шапка сеткой: слева пусто (или баннер ошибки выхода), в центре «Brello», справа действия */
 .top-bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   margin-bottom: 20px;
+}
+
+/* Все дети шапки — в первой строке: даже с баннером ошибки выхода
+   «Brello» и действия не переезжают на вторую строку */
+.top-bar > * {
+  grid-row: 1;
 }
 
 /* Баннер в левой колонке: min-width: 0, чтобы длинный текст не распирал 1fr
@@ -286,6 +294,9 @@ body {
   align-items: center;
   gap: 12px;
   margin-left: auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .top-bar-actions .logout-button {
@@ -886,7 +897,8 @@ body {
     animation: none;
   }
 
-  .scene::before {
+  .scene::before,
+  .login-scene::before {
     animation: none;
   }
 

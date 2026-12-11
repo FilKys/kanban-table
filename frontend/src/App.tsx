@@ -63,10 +63,6 @@ function App() {
   if (checking) {
     return (
       <main className="scene">
-        <Snow enabled={snowOn} />
-        <button className="snow-toggle" type="button" aria-pressed={snowOn} onClick={toggleSnow}>
-          {snowOn ? 'Снег вкл' : 'Снег выкл'}
-        </button>
         <h1 className="screen-title">Brello</h1>
         <div className="loading-stripe" aria-hidden="true" />
       </main>
