@@ -96,13 +96,13 @@ body {
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
 }
 
-.scene > :not(.snow) {
+.scene > :not(:where(.snow)) {
   position: relative;
   z-index: 1;
 }
 
 /* Дети сцены входа тоже над снегом и фоном */
-.login-scene > :not(.snow) {
+.login-scene > :not(:where(.snow)) {
   position: relative;
   z-index: 1;
 }
@@ -277,7 +277,6 @@ body {
 
 .top-bar .logout-button {
   margin-top: 0;
-  margin-left: auto;
 }
 
 /* Правая группа верхней панели: снег + выход */
@@ -287,7 +286,6 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
 }

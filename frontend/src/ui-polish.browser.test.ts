@@ -57,6 +57,33 @@ async function waitFor(selector: string): Promise<HTMLElement> {
   }
 }
 
+async function assertHeader(scene: HTMLElement, prefix: string): Promise<void> {
+  const sceneRect = scene.getBoundingClientRect()
+  const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
+  const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+
+  const titleCenter = (titleRect.left + titleRect.right) / 2
+  const sceneCenter = (sceneRect.left + sceneRect.right) / 2
+  expect(
+    Math.abs(titleCenter - sceneCenter),
+    `${prefix} «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
+  ).toBeLessThanOrEqual(8)
+
+  const padding = parseFloat(getComputedStyle(scene).paddingRight)
+  const sceneRightEdge = sceneRect.right - padding
+  expect(
+    Math.abs(logoutRect.right - sceneRightEdge),
+    `${prefix} «Выйти» должен стоять у правого края сцены: край кнопки ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+  ).toBeLessThanOrEqual(8)
+
+  const titleVerticalCenter = (titleRect.top + titleRect.bottom) / 2
+  const logoutVerticalCenter = (logoutRect.top + logoutRect.bottom) / 2
+  expect(
+    Math.abs(titleVerticalCenter - logoutVerticalCenter),
+    `${prefix} заголовок и «Выйти» должны быть вровень по высоте: расхождение центров ${Math.abs(titleVerticalCenter - logoutVerticalCenter).toFixed(1)}px`,
+  ).toBeLessThanOrEqual(6)
+}
+
 function mountApp(): void {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -136,30 +163,7 @@ describe('T010: ряд колонок листается внутри окна',
     // Сценарий приёмки 2: центровка шапки та же, что на списке досок (T012),
     // проверяем её и на открытой доске.
     const scene = await waitFor('.scene')
-    const sceneRect = scene.getBoundingClientRect()
-    const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
-    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
-
-    const titleCenter = (titleRect.left + titleRect.right) / 2
-    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
-    expect(
-      Math.abs(titleCenter - sceneCenter),
-      `на открытой доске «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
-    ).toBeLessThanOrEqual(8)
-
-    const padding = parseFloat(getComputedStyle(scene).paddingRight)
-    const sceneRightEdge = sceneRect.right - padding
-    expect(
-      Math.abs(logoutRect.right - sceneRightEdge),
-      `на открытой доске «Выйти» должен стоять у правого края сцены: край кнопки ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
-    ).toBeLessThanOrEqual(8)
-
-    const titleVerticalCenter = (titleRect.top + titleRect.bottom) / 2
-    const logoutVerticalCenter = (logoutRect.top + logoutRect.bottom) / 2
-    expect(
-      Math.abs(titleVerticalCenter - logoutVerticalCenter),
-      `на открытой доске заголовок и «Выйти» должны быть вровень по высоте: расхождение центров ${Math.abs(titleVerticalCenter - logoutVerticalCenter).toFixed(1)}px`,
-    ).toBeLessThanOrEqual(6)
+    await assertHeader(scene, 'на открытой доске')
 
     expect(
       row.scrollWidth,
@@ -200,32 +204,6 @@ describe('T012: «Brello» по центру, «Выйти» справа, вр�
     await waitFor('.top-bar')
 
     const scene = await waitFor('.scene')
-    const title = await waitFor('.screen-title')
-    const logout = await waitFor('.logout-button')
-
-    const sceneRect = scene.getBoundingClientRect()
-    const titleRect = title.getBoundingClientRect()
-    const logoutRect = logout.getBoundingClientRect()
-
-    const titleCenter = (titleRect.left + titleRect.right) / 2
-    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
-    expect(
-      Math.abs(titleCenter - sceneCenter),
-      `«Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
-    ).toBeLessThanOrEqual(8)
-
-    const padding = parseFloat(getComputedStyle(scene).paddingRight)
-    const sceneRightEdge = sceneRect.right - padding
-    expect(
-      Math.abs(logoutRect.right - sceneRightEdge),
-      `«Выйти» должен стоять у правого края сцены: край кнопки ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
-    ).toBeLessThanOrEqual(8)
-
-    const titleVerticalCenter = (titleRect.top + titleRect.bottom) / 2
-    const logoutVerticalCenter = (logoutRect.top + logoutRect.bottom) / 2
-    expect(
-      Math.abs(titleVerticalCenter - logoutVerticalCenter),
-      `заголовок и «Выйти» должны быть вровень по высоте: расхождение центров ${Math.abs(titleVerticalCenter - logoutVerticalCenter).toFixed(1)}px`,
-    ).toBeLessThanOrEqual(6)
+    await assertHeader(scene, '')
   })
 })
