@@ -474,8 +474,11 @@ describe('узкая шапка при 360px: центровка заголов�
   })
 })
 
-describe.each([600, 360])('узкая шапка при %dpx: перенос «Снег»/«Выйти» и целость «Brello»', (width) => {
-  /** Центровка заголовка, правый край кнопок и непересечение кнопок с заголовком. */
+// 620 — внутри media query (max-width: 630px), 360 — предельный узкий случай.
+// 600 убрали: он дублирует покрытие 620 (media query применён, та же вторая строка)
+// и 360 (уже покрыт отдельным describe с баннером ошибки выхода).
+describe.each([620, 360])('узкая шапка при %dpx: перенос «Снег»/«Выйти» и целость «Brello»', (width) => {
+  /** Центровка заголовка, правый край кнопок, вторая строка и непересечение с заголовком. */
   async function assertWrappedHeader(scene: HTMLElement, prefix: string): Promise<void> {
     const sceneRect = scene.getBoundingClientRect()
     const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
@@ -511,6 +514,17 @@ describe.each([600, 360])('узкая шапка при %dpx: перенос «�
       expect(
         separated,
         `${prefix} ${name} не должен пересекать «Brello»: заголовок [${titleRect.left.toFixed(1)}, ${titleRect.right.toFixed(1)}]x[${titleRect.top.toFixed(1)}, ${titleRect.bottom.toFixed(1)}], кнопка [${rect.left.toFixed(1)}, ${rect.right.toFixed(1)}]x[${rect.top.toFixed(1)}, ${rect.bottom.toFixed(1)}]`,
+      ).toBe(true)
+    }
+
+    // Внутри media query кнопки обязаны уйти на вторую строку шапки.
+    for (const [name, rect] of [
+      ['«Снег»', snowRect],
+      ['«Выйти»', logoutRect],
+    ] as const) {
+      expect(
+        rect.top >= titleRect.bottom,
+        `${prefix} ${name} должен быть на второй строке (ниже «Brello»): top кнопки ${rect.top.toFixed(1)}, bottom заголовка ${titleRect.bottom.toFixed(1)}`,
       ).toBe(true)
     }
   }
@@ -566,5 +580,82 @@ describe.each([600, 360])('узкая шапка при %dpx: перенос «�
     ).toContain('Не удалось выйти')
 
     await assertWrappedHeader(boardScene, `открытая доска при ${width}px после ошибки выхода:`)
+  })
+})
+
+describe('одна строка шапки при 650px (вне media query 630px): «Снег» и «Выйти» в ряд', () => {
+  /** Центровка заголовка, правый край кнопок и та же строка для «Снега» и «Выйти». */
+  async function assertOneRowHeader(scene: HTMLElement, prefix: string): Promise<void> {
+    const sceneRect = scene.getBoundingClientRect()
+    const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
+    const snowRect = (await waitFor('.snow-toggle')).getBoundingClientRect()
+    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+
+    const titleCenter = (titleRect.left + titleRect.right) / 2
+    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
+    expect(
+      Math.abs(titleCenter - sceneCenter),
+      `${prefix} «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    const padding = parseFloat(getComputedStyle(scene).paddingRight)
+    const sceneRightEdge = sceneRect.right - padding
+    // В одну строку у правого края стоит только «Выйти»; «Снег» стоит левее него.
+    expect(
+      Math.abs(logoutRect.right - sceneRightEdge),
+      `${prefix} «Выйти» должен стоять у правого края сцены: край ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    // Одна строка: вертикальные центры кнопок совпадают (кнопки разной высоты
+    // и выровнены по центру строки, поэтому верха не равны), «Снег» левее «Выйти».
+    const snowCenter = (snowRect.top + snowRect.bottom) / 2
+    const logoutCenter = (logoutRect.top + logoutRect.bottom) / 2
+    expect(
+      Math.abs(snowCenter - logoutCenter),
+      `${prefix} «Снег» и «Выйти» должны быть в одной строке: центр «Снега» ${snowCenter.toFixed(1)}, центр «Выйти» ${logoutCenter.toFixed(1)}`,
+    ).toBeLessThanOrEqual(2)
+    expect(
+      snowRect.right <= logoutRect.left,
+      `${prefix} «Снег» должен стоять левее «Выйти»: right «Снега» ${snowRect.right.toFixed(1)}, left «Выйти» ${logoutRect.left.toFixed(1)}`,
+    ).toBe(true)
+
+    // Кнопки в одной строке с заголовком не должны его пересекать.
+    expect(
+      titleRect.right <= snowRect.left,
+      `${prefix} «Brello» должен быть левее кнопок: right заголовка ${titleRect.right.toFixed(1)}, left «Снега» ${snowRect.left.toFixed(1)}`,
+    ).toBe(true)
+  }
+
+  test('список досок при 650x700: «Снег» и «Выйти» в один ряд справа от «Brello»', async () => {
+    sessionOk = true
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+
+    await page.viewport(650, 700)
+    mountApp()
+    const scene = await waitFor('.scene.scene-app')
+    await assertOneRowHeader(scene, 'список досок при 650px:')
+  })
+
+  test('открытая доска при 650x700: та же однострочная шапка', async () => {
+    sessionOk = true
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/boards/b-1') return wideBoard(3) as never
+      if (path === '/api/labels') return emptyLabels as never
+      if (path === '/api/me') return { id: 'a-1', login: 'alfa', displayName: 'Альфа' } as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+
+    await page.viewport(650, 700)
+    mountApp()
+    await waitFor('.scene.scene-app')
+    const plate = await waitFor('.board-open')
+    plate.click()
+    const boardScene = await waitFor('.scene.scene-board')
+    await waitFor('.columns-row')
+    await assertOneRowHeader(boardScene, 'открытая доска при 650px:')
   })
 })
