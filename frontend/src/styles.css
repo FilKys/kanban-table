@@ -92,6 +92,49 @@ body {
   padding: 24px 32px 56px;
 }
 
+/* Сцена открытой доски: страница вниз не листается, колонки до низа окна */
+.scene-board {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 32px 24px;
+  padding-bottom: 24px;
+}
+
+.scene-board .board-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scene-board .columns-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: hidden;
+}
+
+.scene-board .column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scene-board .column-head,
+.scene-board .column > .inline-form {
+  flex: 0 0 auto;
+}
+
+.scene-board .card-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .top-bar {
   display: flex;
   align-items: baseline;
