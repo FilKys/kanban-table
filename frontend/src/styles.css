@@ -41,8 +41,10 @@ body {
   align-items: safe center;
   justify-content: safe center;
   padding: 24px;
+  isolation: isolate;
   background:
-    linear-gradient(180deg, #0b0416 0%, var(--bg) 55%, #03010a 100%);
+    radial-gradient(ellipse 90% 45% at 50% 62%, rgba(255, 43, 214, 0.38), rgba(255, 43, 214, 0.08) 55%, transparent 75%),
+    linear-gradient(180deg, #05020a 0%, #0a0414 60%, #12041c 100%);
   position: relative;
 }
 
@@ -56,29 +58,40 @@ body {
   overflow-x: clip;
 }
 
-/* Перспективная сетка с медленным дрейфом */
-.scene::before {
+/* Перспективная сетка в нижней части сцены, с медленным дрейфом.
+   Та же сетка на сцене входа (T006: фон как у short-form .stage). */
+.scene::before,
+.login-scene::before {
   content: '';
   position: absolute;
-  inset: -40% -20%;
+  left: -50%;
+  right: -50%;
+  bottom: 0;
+  height: 55%;
+  z-index: -3;
   background-image:
-    linear-gradient(rgba(25, 230, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(25, 230, 255, 0.08) 1px, transparent 1px);
+    linear-gradient(rgba(25, 230, 255, 0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25, 230, 255, 0.4) 1px, transparent 1px);
   background-size: 64px 64px;
-  transform: perspective(600px) rotateX(52deg);
-  animation: grid-drift 24s linear infinite;
+  transform: perspective(380px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, #000 10%, transparent 95%);
+  -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 95%);
+  animation: grid-drift 14s linear infinite;
   pointer-events: none;
 }
 
 /* Сканлайны и виньетка */
-.scene::after {
+.scene::after,
+.login-scene::after {
   content: '';
   position: absolute;
   inset: 0;
-  background:
-    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 55%, rgba(3, 1, 10, 0.8) 100%);
+  z-index: -1;
   pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.75) 100%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
 }
 
 .scene > * {
@@ -86,13 +99,104 @@ body {
   z-index: 1;
 }
 
+/* Дети сцены входа тоже над снегом и фоном */
+.login-scene > * {
+  position: relative;
+  z-index: 1;
+}
+
 @keyframes grid-drift {
   from {
-    background-position: 0 0;
+    background-position: 0 0, 0 0;
   }
   to {
-    background-position: 0 64px;
+    background-position: 0 64px, 0 0;
   }
+}
+
+/* ----- Снег ----- */
+
+.snow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+.flake {
+  position: absolute;
+  top: 0;
+  display: block;
+  color: var(--cyan);
+  transform: translate3d(0, -24px, 0);
+  animation: snowfall var(--dur, 10s) linear both;
+  will-change: transform;
+}
+
+.flake-magenta {
+  color: var(--magenta);
+}
+
+/* Крестик из двух полосок: повёрнутая копия даёт «звёздочку» */
+.flake::before,
+.flake::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.flake::after {
+  transform: rotate(90deg);
+}
+
+@keyframes snowfall {
+  from {
+    transform: translate3d(0, -24px, 0);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), calc(100cqh + 24px), 0);
+  }
+}
+
+/* Базовый вид переключателя: статичный flex-элемент (в .top-bar) */
+.snow-toggle {
+  padding: 3px 10px;
+  border: 1px solid rgba(25, 230, 255, 0.5);
+  border-radius: 8px;
+  background: rgba(6, 3, 12, 0.6);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* На экране входа переключатель прижат к правому верхнему углу сцены */
+.login-scene .snow-toggle {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  z-index: 2;
+}
+
+.snow-toggle[aria-pressed='true'] {
+  border-color: rgba(255, 43, 214, 0.7);
+  color: var(--magenta);
+  box-shadow: 0 0 12px rgba(255, 43, 214, 0.4);
+}
+
+.snow-toggle:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
 }
 
 /* Сцена после входа: контент сверху, колонки листаются вбок */
@@ -109,6 +213,7 @@ body {
   overflow: clip;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   padding: 24px 32px 24px;
   padding-bottom: 24px;
 }
@@ -116,6 +221,7 @@ body {
 .scene-board .board-view {
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -125,6 +231,7 @@ body {
   min-height: 0;
   align-items: stretch;
   overflow-y: hidden;
+  padding-inline: 32px;
 }
 
 .scene-board .column {
@@ -144,16 +251,45 @@ body {
   overflow-y: auto;
 }
 
+/* Шапка сеткой: слева пусто (или баннер ошибки выхода), в центре «Brello», справа действия */
 .top-bar {
-  display: flex;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   gap: 16px;
   margin-bottom: 20px;
+}
+
+/* Баннер в левой колонке: min-width: 0, чтобы длинный текст не распирал 1fr
+   и не сдвигал «Brello» с центра */
+.top-bar .banner {
+  grid-column: 1;
+  justify-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.top-bar .screen-title {
+  grid-column: 2;
 }
 
 .top-bar .logout-button {
   margin-top: 0;
   margin-left: auto;
+}
+
+/* Правая группа верхней панели: снег + выход */
+.top-bar-actions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.top-bar-actions .logout-button {
+  margin-left: 0;
 }
 
 .login-plate {
@@ -752,6 +888,14 @@ body {
 
   .scene::before {
     animation: none;
+  }
+
+  .flake {
+    animation: none;
+  }
+
+  .snow {
+    display: none;
   }
 
   .loading-stripe {

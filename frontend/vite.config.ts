@@ -9,8 +9,28 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
-    passWithNoTests: true,
-    css: true,
+    projects: [
+      {
+        test: {
+          name: 'jsdom',
+          environment: 'jsdom',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/**/*.browser.test.{ts,tsx}', '**/node_modules/**'],
+          css: true,
+        },
+      },
+      {
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.{ts,tsx}'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: 'playwright',
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
   },
 })

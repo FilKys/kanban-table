@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiGet, apiSend, type BoardSummary } from './api'
 
 type Status = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready' }
@@ -7,7 +7,7 @@ function BoardList({ onOpen }: { onOpen: (boardId: string) => void }) {
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [status, setStatus] = useState<Status>({ kind: 'loading' })
   const [creating, setCreating] = useState(false)
-  const nameRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState('')
 
   const reload = useCallback(async () => {
     try {
@@ -24,12 +24,12 @@ function BoardList({ onOpen }: { onOpen: (boardId: string) => void }) {
   }, [reload])
 
   async function createBoard() {
-    const name = nameRef.current?.value.trim() ?? ''
-    if (name === '') return
+    const trimmed = name.trim()
+    if (trimmed === '') return
     setCreating(true)
     try {
-      await apiSend('POST', '/api/boards', { name })
-      if (nameRef.current) nameRef.current.value = ''
+      await apiSend('POST', '/api/boards', { name: trimmed })
+      setName((current) => (current.trim() === trimmed ? '' : current))
       await reload()
     } catch (error) {
       setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'Сервер недоступен' })
@@ -57,8 +57,14 @@ function BoardList({ onOpen }: { onOpen: (boardId: string) => void }) {
           void createBoard()
         }}
       >
-        <input className="field" placeholder="Название доски" aria-label="Название доски" ref={nameRef} />
-        <button className="primary-button" type="submit" disabled={creating}>
+        <input
+          className="field"
+          placeholder="Название доски"
+          aria-label="Название доски"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button className="primary-button" type="submit" disabled={creating || name.trim() === ''}>
           Создать
         </button>
       </form>

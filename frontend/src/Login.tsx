@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import Snow from './Snow'
 
 type Status = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string }
 
-function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
+interface LoginProps {
+  onLoggedIn: () => void
+  snowOn: boolean
+  onToggleSnow: () => void
+}
+
+function Login({ onLoggedIn, snowOn, onToggleSnow }: LoginProps) {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
@@ -39,6 +46,10 @@ function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
 
   return (
     <main className="login-scene">
+      <Snow enabled={snowOn} />
+      <button className="snow-toggle" type="button" aria-pressed={snowOn} onClick={onToggleSnow}>
+        {snowOn ? 'Снег вкл' : 'Снег выкл'}
+      </button>
       <section className="login-plate">
         <h1 className="screen-title">Brello</h1>
         <form className="login-form" onSubmit={submit} aria-busy={status.kind === 'loading'}>

@@ -18,7 +18,7 @@
 
 **Purpose**: записать вид до кода
 
-- [ ] T001 Обновить `UI.md`: сцена как у short-form; снег переносится; ряд колонок листается внутри окна с равными боковыми отступами; «Brello» по центру на списке и на доске; «Выйти» справа вровень по высоте.
+- [x] T001 Обновить `UI.md`: сцена как у short-form; снег переносится; ряд колонок листается внутри окна с равными боковыми отступами; «Brello» по центру на списке и на доске; «Выйти» справа вровень по высоте.
 
 ---
 
@@ -26,7 +26,7 @@
 
 **Purpose**: слой геометрических тестов
 
-- [ ] T002 Добавить Vitest Browser Mode (`@vitest/browser` и Playwright) в `frontend/package.json` и `frontend/vite.config.ts`, чтобы тесты геометрии шли в Chromium, не в jsdom.
+- [x] T002 Добавить Vitest Browser Mode (`@vitest/browser` и Playwright) в `frontend/package.json` и `frontend/vite.config.ts`, чтобы тесты геометрии шли в Chromium, не в jsdom.
 
 **Checkpoint**: можно писать красные тесты историй
 
@@ -40,11 +40,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T003 [US1] Написать падающий Vitest + Testing Library в `frontend/src/BoardList.create.test.tsx`: пустое поле и пробелы — «Создать» `disabled`; после ввода названия — доступна; во время запроса — `disabled`; пустой submit не вызывает создание.
+- [x] T003 [US1] Написать падающий Vitest + Testing Library в `frontend/src/BoardList.create.test.tsx`: пустое поле и пробелы — «Создать» `disabled`; после ввода названия — доступна; во время запроса — `disabled`; пустой submit не вызывает создание.
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] В `frontend/src/BoardList.tsx` сделать поле контролируемым и `disabled={creating || name.trim() === ''}`. Тест T003 зелёный.
+- [x] T004 [US1] В `frontend/src/BoardList.tsx` сделать поле контролируемым и `disabled={creating || name.trim() === ''}`. Тест T003 зелёный.
 
 **Checkpoint**: тихая «Создать» на пустом поле
 
@@ -58,14 +58,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T005 [P] [US2] Написать падающий Vitest + Testing Library в `frontend/src/snow.test.tsx`: снег выкл; клик включает `aria-pressed` и слой; при `prefers-reduced-motion` хлопьев нет.
-- [ ] T006 [P] [US2] Написать падающую проверку фона в `frontend/src/ui-polish.browser.test.ts`: computed фон `.scene` содержит радиальное свечение мадженты и те же стопы, что `.stage` short-form.
+- [x] T005 [P] [US2] Написать падающий Vitest + Testing Library в `frontend/src/snow.test.tsx`: снег выкл; клик включает `aria-pressed` и слой; при `prefers-reduced-motion` хлопьев нет.
+- [x] T006 [P] [US2] Написать падающую проверку фона в `frontend/src/ui-polish.browser.test.ts`: computed фон `.scene` содержит радиальное свечение мадженты и те же стопы, что `.stage` short-form.
 
 ### Implementation for User Story 2
 
-- [ ] T007 [P] [US2] Добавить `frontend/src/Snow.tsx` как в short-form: спавн хлопьев, снятие по концу анимации, без спавна при уменьшенном движении.
-- [ ] T008 [P] [US2] Перенести CSS снега в `frontend/src/styles.css` и заменить фон `.login-scene, .scene` и псевдоэлементы на значения `.stage` из short-form. `overflow: clip` сцены доски не менять на `hidden`.
-- [ ] T009 [US2] В `frontend/src/App.tsx` состояние снега, слой `Snow`, выключатель: на входе правый верх; на списке и доске в `.top-bar` слева от «Выйти». Тесты T005–T006 зелёные.
+- [x] T007 [P] [US2] Добавить `frontend/src/Snow.tsx` как в short-form: спавн хлопьев, снятие по концу анимации, без спавна при уменьшенном движении.
+- [x] T008 [P] [US2] Перенести CSS снега в `frontend/src/styles.css` и заменить фон `.login-scene, .scene` и псевдоэлементы на значения `.stage` из short-form. `overflow: clip` сцены доски не менять на `hidden`.
+- [x] T009 [US2] В `frontend/src/App.tsx` состояние снега, слой `Snow`, выключатель: на входе правый верх; на списке и доске в `.top-bar` слева от «Выйти». Тесты T005–T006 зелёные.
 
 **Checkpoint**: фон и снег как у short-form
 
@@ -79,11 +79,11 @@
 
 ### Tests for User Story 3
 
-- [ ] T010 [US3] Дописать падающий Browser Mode в `frontend/src/ui-polish.browser.test.ts`: узкий viewport, несколько колонок — `columns-row.scrollWidth > clientWidth`, `scene.scrollWidth === clientWidth`, padding слева равен padding справа.
+- [x] T010 [US3] Дописать падающий Browser Mode в `frontend/src/ui-polish.browser.test.ts`: узкий viewport, несколько колонок — `columns-row.scrollWidth > clientWidth`, `scene.scrollWidth === clientWidth`, padding слева равен padding справа.
 
 ### Implementation for User Story 3
 
-- [ ] T011 [US3] В `frontend/src/styles.css` у `.scene-board` `align-items: stretch`, у `.scene-board .board-view` `min-width: 0`, у `.scene-board .columns-row` равный `padding-inline` 32px. Класс `.columns-row` и `overflow-x: auto` не переименовывать. Тест T010 зелёный. Не ломать `frontend/src/column-scroll.test.ts`.
+- [x] T011 [US3] В `frontend/src/styles.css` у `.scene-board` `align-items: stretch`, у `.scene-board .board-view` `min-width: 0`, у `.scene-board .columns-row` равный `padding-inline` 32px. Класс `.columns-row` и `overflow-x: auto` не переименовывать. Тест T010 зелёный. Не ломать `frontend/src/column-scroll.test.ts`.
 
 **Checkpoint**: последняя колонка достижима горизонтальным листом ряда
 
@@ -97,11 +97,11 @@
 
 ### Tests for User Story 4
 
-- [ ] T012 [US4] Дописать падающий Browser Mode в `frontend/src/ui-polish.browser.test.ts`: на списке и на доске центр «Brello» совпадает с центром сцены; «Выйти» у правого края; вертикальные центры близки.
+- [x] T012 [US4] Дописать падающий Browser Mode в `frontend/src/ui-polish.browser.test.ts`: на списке и на доске центр «Brello» совпадает с центром сцены; «Выйти» у правого края; вертикальные центры близки.
 
 ### Implementation for User Story 4
 
-- [ ] T013 [US4] В `frontend/src/styles.css` и при необходимости в `frontend/src/App.tsx` сделать `.top-bar` на всю ширину, `align-items: center`, трёхколоночную сетку: центр «Brello», справа снег и «Выйти». Тест T012 зелёный.
+- [x] T013 [US4] В `frontend/src/styles.css` и при необходимости в `frontend/src/App.tsx` сделать `.top-bar` на всю ширину, `align-items: center`, трёхколоночную сетку: центр «Brello», справа снег и «Выйти». Тест T012 зелёный.
 
 **Checkpoint**: шапка одинаковая на списке и на доске
 
@@ -111,7 +111,7 @@
 
 **Purpose**: сверка со спекой
 
-- [ ] T014 Пройти сценарии `specs/009-ui-polish/quickstart.md`: тихая «Создать», фон и снег, лист ряда, центрированный «Brello» и «Выйти» справа. Mutation check по `.zcode/skills/ui-testing/SKILL.md`.
+- [x] T014 Пройти сценарии `specs/009-ui-polish/quickstart.md`: тихая «Создать», фон и снег, лист ряда, центрированный «Brello» и «Выйти» справа. Mutation check по `.zcode/skills/ui-testing/SKILL.md`.
 
 ---
 
