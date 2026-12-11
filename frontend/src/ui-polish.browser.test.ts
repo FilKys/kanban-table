@@ -84,6 +84,28 @@ async function assertHeader(scene: HTMLElement, prefix: string): Promise<void> {
   ).toBeLessThanOrEqual(6)
 }
 
+async function assertStageBackground(scene: HTMLElement, prefix: string): Promise<void> {
+  const background = getComputedStyle(scene).backgroundImage
+  expect(
+    background,
+    `${prefix} backgroundImage не должен быть none — стили не применились?`,
+  ).not.toBe('none')
+  expect(background, `${prefix} фон должен содержать радиальное свечение (radial-gradient)`).toContain(
+    'radial-gradient',
+  )
+  expect(
+    background,
+    `${prefix} фон должен содержать маджента-свечение rgba(255, 43, 214, …), получено: ${background}`,
+  ).toMatch(/rgba\(\s*255,\s*43,\s*214/)
+  const normalized = background.replace(/\s+/g, ' ')
+  for (const stop of ['5, 2, 10', '10, 4, 20', '18, 4, 28']) {
+    expect(
+      normalized,
+      `${prefix} фон должен содержать стопы #05020a/#0a0414/#12041c (rgb ${stop}), получено: ${background}`,
+    ).toContain(stop)
+  }
+}
+
 function mountApp(): void {
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -126,6 +148,8 @@ describe('T006: фон сцены как у short-form .stage', () => {
       ).toContain(stop)
     }
 
+    await assertStageBackground(scene, 'сцена входа:')
+
     const grid = getComputedStyle(scene, '::before')
     expect(grid.transform, 'псевдоэлемент сцены должен иметь transform перспективной сетки').not.toBe('none')
     // Chromium сериализует computed transform с округлением до 6 значащих цифр,
@@ -139,6 +163,29 @@ describe('T006: фон сцены как у short-form .stage', () => {
         `компонент ${component} сетки должен быть perspective(380px) rotateX(62deg) (${expected.toString()}), получено ${grid.transform}`,
       ).toBeLessThan(1e-5)
     }
+  })
+
+  test('сцены после входа (список досок и открытая доска): тот же фон с свечением и стопами', async () => {
+    sessionOk = true
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/boards/b-1') return wideBoard(3) as never
+      if (path === '/api/labels') return emptyLabels as never
+      if (path === '/api/me') return { id: 'a-1', login: 'alfa', displayName: 'Альфа' } as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+
+    await page.viewport(900, 700)
+    mountApp()
+    await waitFor('.top-bar')
+
+    const listScene = await waitFor('.scene.scene-app')
+    await assertStageBackground(listScene, 'сцена списка досок:')
+
+    const plate = await waitFor('.board-open')
+    plate.click()
+    const boardScene = await waitFor('.scene.scene-board')
+    await assertStageBackground(boardScene, 'сцена открытой доски:')
   })
 })
 
@@ -188,6 +235,46 @@ describe('T010: ряд колонок листается внутри окна',
       right,
       `у ряда колонок справа должен быть такой же отступ, как слева (32px), получено ${right}px`,
     ).toBe(32)
+
+    // Главная проверка: сам ряд реально листается внутри окна.
+    row.scrollLeft = 0
+    expect(row.scrollLeft, 'ряд в начале должен иметь scrollLeft = 0').toBe(0)
+
+    // Зазор слева меряем в начале прокрутки, пока первая колонка видна.
+    const startSceneRect = scene.getBoundingClientRect()
+    const firstRect = (document.querySelector('.column') as HTMLElement).getBoundingClientRect()
+    const leftGap = firstRect.left - (startSceneRect.left + left)
+
+    row.scrollLeft = 400
+    expect(
+      row.scrollLeft,
+      `ряд должен реально листаться: после row.scrollLeft = 400 scrollLeft=${row.scrollLeft}`,
+    ).toBeGreaterThan(0)
+
+    // Последняя колонка должна становиться видимой в конце прокрутки.
+    row.scrollLeft = row.scrollWidth
+    const endSceneRect = scene.getBoundingClientRect()
+    const columns = document.querySelectorAll('.column')
+    const lastColumn = columns[columns.length - 1] as HTMLElement
+    const lastRect = lastColumn.getBoundingClientRect()
+    expect(
+      lastRect.right,
+      `последняя колонка должна стать видимой в конце прокрутки: right=${lastRect.right}, правый край сцены ${endSceneRect.right}`,
+    ).toBeLessThanOrEqual(endSceneRect.right + 1)
+
+    // Равные концевые отступы: зазор слева в начале = зазору справа в конце.
+    const rightGap = endSceneRect.right - right - lastRect.right
+    expect(
+      Math.abs(leftGap - rightGap),
+      `концевые зазоры должны совпадать: левый ${leftGap.toFixed(1)}px, правый ${rightGap.toFixed(1)}px`,
+    ).toBeLessThan(2)
+
+    // После всех попыток страница и сцена не сдвинулись.
+    expect(window.scrollX, `страница не должна листаться вбок: scrollX=${window.scrollX}`).toBe(0)
+    expect(
+      scene.scrollLeft,
+      `сцена не должна листаться вбок: scrollLeft=${scene.scrollLeft}`,
+    ).toBe(0)
   })
 })
 
@@ -205,5 +292,119 @@ describe('T012: «Brello» по центру, «Выйти» справа, вр�
 
     const scene = await waitFor('.scene')
     await assertHeader(scene, '')
+  })
+})
+
+describe('FR-007: «Снег» на входе в правом верхнем углу сцены', () => {
+  test('сцена входа: кнопка снега прижата к верхнему правому углу', async () => {
+    await page.viewport(900, 700)
+    mountApp()
+    const scene = await waitFor('.login-scene')
+
+    const sceneRect = scene.getBoundingClientRect()
+    const toggleRect = (await waitFor('.snow-toggle')).getBoundingClientRect()
+
+    const paddingTop = parseFloat(getComputedStyle(scene).paddingTop)
+    expect(
+      toggleRect.top,
+      `«Снег» должен стоять у верхнего края сцены (top сцены + padding = ${(sceneRect.top + paddingTop).toFixed(1)}), получено top=${toggleRect.top.toFixed(1)}`,
+    ).toBeLessThanOrEqual(sceneRect.top + 40)
+
+    // Tolerance mirrors short-form's .snow-toggle { right: 12px } inset (FR-004/FR-007 values come from short-form).
+    // The toggle is absolutely positioned against the scene's border box, so measure from sceneRect.right.
+    const rightInset = sceneRect.right - toggleRect.right
+    expect(
+      rightInset,
+      `«Снег» должен быть у правого края сцены с отступом 12px из short-form: отступ ${rightInset.toFixed(1)}`,
+    ).toBeGreaterThanOrEqual(9)
+    expect(rightInset).toBeLessThanOrEqual(15)
+  })
+})
+
+describe('узкая шапка при 360px: центровка заголовка и правый край кнопок сохраняются', () => {
+  /** Заголовок по центру, «Снег» и «Выйти» у правого края, заголовок целиком виден.
+   *  Кнопки могут уйти на вторую строку — проверяем только края, не общую строку. */
+  async function assertNarrowHeader(scene: HTMLElement, prefix: string): Promise<void> {
+    const sceneRect = scene.getBoundingClientRect()
+    const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
+    const snowRect = (await waitFor('.snow-toggle')).getBoundingClientRect()
+    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+
+    const padding = parseFloat(getComputedStyle(scene).paddingRight)
+    const sceneRightEdge = sceneRect.right - padding
+
+    const titleCenter = (titleRect.left + titleRect.right) / 2
+    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
+    expect(
+      Math.abs(titleCenter - sceneCenter),
+      `${prefix} «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    expect(
+      Math.abs(snowRect.right - sceneRightEdge),
+      `${prefix} «Снег» должен стоять у правого края сцены: край ${snowRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+    expect(
+      Math.abs(logoutRect.right - sceneRightEdge),
+      `${prefix} «Выйти» должен стоять у правого края сцены: край ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    expect(
+      titleRect.left >= sceneRect.left && titleRect.right <= sceneRect.right,
+      `${prefix} заголовок должен быть целиком виден в сцене: rect=[${titleRect.left.toFixed(1)}, ${titleRect.right.toFixed(1)}], сцена=[${sceneRect.left.toFixed(1)}, ${sceneRect.right.toFixed(1)}]`,
+    ).toBe(true)
+  }
+
+  function mockSession(): void {
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/boards/b-1') return wideBoard(3) as never
+      if (path === '/api/labels') return emptyLabels as never
+      if (path === '/api/me') return { id: 'a-1', login: 'alfa', displayName: 'Альфа' } as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+  }
+
+  test('список досок при 360x700: шапка сходится, после ошибки выхода раскладка не ломается', async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(360, 700)
+    mountApp()
+    const scene = await waitFor('.scene')
+    await assertNarrowHeader(scene, 'список досок:')
+
+    // Ошибка выхода: DELETE /api/session отдаёт 500, человек остаётся на доске с баннером.
+    window.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      if (path === '/api/session') {
+        return new Response(null, { status: 500 })
+      }
+      return new Response(null, { status: 401 })
+    }) as typeof fetch
+
+    const logout = await waitFor('.logout-button')
+    logout.click()
+    const banner = await waitFor('.banner-error')
+    expect(
+      banner.textContent,
+      'после неудачного выхода должен появиться баннер «Не удалось выйти»',
+    ).toContain('Не удалось выйти')
+
+    await assertNarrowHeader(scene, 'список досок после ошибки выхода:')
+  })
+
+  test('открытая доска при 360x700: та же узкая шапка', async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(360, 700)
+    mountApp()
+    await waitFor('.scene')
+    const plate = await waitFor('.board-open')
+    plate.click()
+
+    const boardScene = await waitFor('.scene.scene-board')
+    await assertNarrowHeader(boardScene, 'открытая доска:')
   })
 })

@@ -111,7 +111,9 @@
 
 **Purpose**: сверка со спекой
 
-- [x] T014 Пройти сценарии `specs/009-ui-polish/quickstart.md`: тихая «Создать», фон и снег, лист ряда, центрированный «Brello» и «Выйти» справа. Mutation check по `.zcode/skills/ui-testing/SKILL.md`.
+- [ ] T014 Пройти сценарии `specs/009-ui-polish/quickstart.md`: тихая «Создать», фон и снег, лист ряда, центрированный «Brello» и «Выйти» справа. Mutation check по `.zcode/skills/ui-testing/SKILL.md`.
+
+  > Статус: автотесты и mutation check пройдены; сценарии quickstart глазами (docker compose, сверка фона со short-form side-by-side) не гонялись — визуальную айдентику проверить человеку.
 
 ---
 
