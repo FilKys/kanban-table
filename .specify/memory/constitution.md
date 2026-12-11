@@ -1,11 +1,12 @@
 <!--
 Sync Impact Report
-- Version change: template → 1.0.0
-- Modified principles: placeholders → Clean Architecture and SOLID;
-  Server-owned order; Test-first; Postgres-backed races; Monolith scope
-- Added sections: Technology constraints; Delivery workflow
+- Version change: 1.0.0 → 1.0.1
+- Modified principles: none
+- Added sections: none
 - Removed sections: none
 - Follow-up TODOs: none
+- Amendment: an explicit request may commit and push only `specs/` and
+  `roadmap.json` to `main`. A slice commit on `main` stays forbidden.
 -->
 
 # Brello Constitution
@@ -70,6 +71,8 @@ taken from `main`, and MUST open a pull request into `main`.
 A slice MUST NOT be reported done without the pull request URL.
 If `gh` is missing or GitHub rejects the request, ZCode MUST stop and say so.
 A commit on `main` MUST NOT be made by an agent.
+An explicit request to push specs is the exception: that commit MUST
+contain only `specs/` and `roadmap.json`, and MAY be pushed to `main`.
 Review of a slice checks the diff against the spec, the build, and the
 tests. The reviewer MUST NOT patch the slice.
 `UI.md` MUST be satisfied by the page slice.
@@ -86,4 +89,4 @@ A pull request is checked against the principles it touches.
 `AGENTS.md` and `ARCHITECTURE.md` carry the working rules. They MUST
 stay consistent with this file.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
+**Version**: 1.0.1 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-11

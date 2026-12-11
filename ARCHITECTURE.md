@@ -36,4 +36,4 @@
 
 ## Git
 
-Коммит в `main` запрещён. Срез — ветка `feat/<срез>` и pull request в `main`. Правило подробнее в `AGENTS.md`.
+Коммит в `main` запрещён. Срез — ветка `feat/<срез>` и pull request в `main`. По явной просьбе в `main` пушатся спеки: только `specs/` и `roadmap.json`. Правило подробнее в `AGENTS.md`.
