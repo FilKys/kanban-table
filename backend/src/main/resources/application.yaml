@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/brello}
+    username: ${SPRING_DATASOURCE_USERNAME:brello}
+    password: ${SPRING_DATASOURCE_PASSWORD:brello}
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax

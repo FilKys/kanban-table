@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/001-users.yaml
+  - include:
+      file: db/changelog/002-seed-users.yaml

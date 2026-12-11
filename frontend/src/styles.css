@@ -1,0 +1,201 @@
+:root {
+  --bg: #05020a;
+  --text: #e9e6f2;
+  --cyan: #19e6ff;
+  --magenta: #ff2bd6;
+  --green-saved: rgba(40, 220, 120, 0.9);
+  --amber: #ffb020;
+  --panel: #0a0512;
+  --font-text: 'Helvetica Neue', 'Inter', sans-serif;
+  --font-title: 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', var(--font-text);
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-weight: 300;
+}
+
+.screen-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 32px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.login-scene,
+.scene {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    linear-gradient(180deg, #0b0416 0%, var(--bg) 55%, #03010a 100%);
+}
+
+.login-plate {
+  width: min(100%, 520px);
+  padding: 48px 40px 32px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(90deg, var(--cyan), var(--magenta)) border-box;
+  box-shadow:
+    0 0 32px rgba(25, 230, 255, 0.14),
+    0 0 56px rgba(255, 43, 214, 0.1),
+    inset 0 1px 0 rgba(233, 230, 242, 0.12);
+  backdrop-filter: blur(8px);
+  animation: edge-pulse 4s ease-in-out infinite;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.field-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text);
+}
+
+.field {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(25, 230, 255, 0.3);
+  background: rgba(5, 2, 10, 0.85);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.field:focus {
+  border-color: var(--cyan);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.6),
+    0 0 12px rgba(25, 230, 255, 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.primary-button {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--magenta);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.logout-button {
+  margin-top: 20px;
+  padding: 10px 16px;
+  border: 1px solid var(--cyan);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+}
+
+.banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.banner-error {
+  border: 1px solid var(--magenta);
+  color: var(--magenta);
+}
+
+.banner-ok {
+  border: 1px solid var(--cyan);
+  color: var(--cyan);
+}
+
+.loading-stripe {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--cyan), var(--magenta), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: stripe-run 1.2s linear infinite;
+}
+
+.demo-hint {
+  margin: 24px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: rgba(233, 230, 242, 0.7);
+}
+
+@keyframes edge-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 32px rgba(25, 230, 255, 0.14),
+      0 0 56px rgba(255, 43, 214, 0.1),
+      inset 0 1px 0 rgba(233, 230, 242, 0.12);
+  }
+  50% {
+    box-shadow:
+      0 0 44px rgba(25, 230, 255, 0.28),
+      0 0 72px rgba(255, 43, 214, 0.2),
+      inset 0 1px 0 rgba(233, 230, 242, 0.12);
+  }
+}
+
+@keyframes stripe-run {
+  from {
+    background-position: -120% 0;
+  }
+  to {
+    background-position: 220% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-plate {
+    animation: none;
+  }
+
+  .loading-stripe {
+    animation: none;
+    background: var(--cyan);
+  }
+}

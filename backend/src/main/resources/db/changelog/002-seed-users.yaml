@@ -1,0 +1,41 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-seed-users
+      author: brello
+      preConditions:
+        onFail: MARK_RAN
+        onError: HALT
+        sqlCheck:
+          expectedResult: 0
+          sql: SELECT COUNT(*) FROM users
+      changes:
+        - insert:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  value: 00000000-0000-0000-0000-000000000001
+              - column:
+                  name: login
+                  value: alfa
+              - column:
+                  name: display_name
+                  value: Альфа
+              - column:
+                  name: password_hash
+                  value: $2a$10$9lw28HD.cSMOyDKtm548y.bsp5aviuRhp86CyDzW5DjkCfuxGS/wa
+        - insert:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  value: 00000000-0000-0000-0000-000000000002
+              - column:
+                  name: login
+                  value: beta
+              - column:
+                  name: display_name
+                  value: Бета
+              - column:
+                  name: password_hash
+                  value: $2a$10$dr4yy1rxNlZns1RNEDGPbemAbiiyNnxQo4uZj6EVP8Y5lvpnP0qMC

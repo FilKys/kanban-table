@@ -17,11 +17,11 @@
 
 **Purpose**: каркас каталогов без поведения доски
 
-- [ ] T001 Создать Gradle-модуль в `backend/build.gradle.kts` и `settings.gradle.kts`: Kotlin 2.1, Java 21, Spring Boot 3.4, JDBC, Liquibase, Security, WebSocket, springdoc, Jackson Kotlin, ktlint, Kotest, Testcontainers
-- [ ] T002 [P] Создать страницу в `frontend/package.json`, `frontend/vite.config.ts`, `frontend/tsconfig.json`, `frontend/index.html`: React 19, Vite 6, Vitest 3, TypeScript 5.6
-- [ ] T003 [P] Описать запуск в `docker-compose.yml` и `Dockerfile`: PostgreSQL 16, том `brello-data`, приложение на 8080, сборка страницы внутри образа
-- [ ] T004 [P] Добавить `.github/workflows/ci.yml`: ktlint, тесты backend, eslint, `tsc` и vitest frontend
-- [ ] T005 [P] Включить ktlint в `backend/build.gradle.kts` и eslint в `frontend/eslint.config.js`
+- [x] T001 Создать Gradle-модуль в `backend/build.gradle.kts` и `settings.gradle.kts`: Kotlin 2.1, Java 21, Spring Boot 3.4, JDBC, Liquibase, Security, WebSocket, springdoc, Jackson Kotlin, ktlint, Kotest, Testcontainers
+- [x] T002 [P] Создать страницу в `frontend/package.json`, `frontend/vite.config.ts`, `frontend/tsconfig.json`, `frontend/index.html`: React 19, Vite 6, Vitest 3, TypeScript 5.6
+- [x] T003 [P] Описать запуск в `docker-compose.yml` и `Dockerfile`: PostgreSQL 16, том `brello-data`, приложение на 8080, сборка страницы внутри образа
+- [x] T004 [P] Добавить `.github/workflows/ci.yml`: ktlint, тесты backend, eslint, `tsc` и vitest frontend
+- [x] T005 [P] Включить ktlint в `backend/build.gradle.kts` и eslint в `frontend/eslint.config.js`
 
 ---
 
@@ -31,11 +31,11 @@
 
 **⚠️ CRITICAL**: истории не начинаются, пока фаза не зелёная
 
-- [ ] T006 Написать падающий тест `GET /api/health` → `{"status":"up"}` в `backend/src/test/kotlin/com/brello/adapter/rest/HealthSpec.kt`
-- [ ] T007 Поднять приложение в `backend/src/main/kotlin/com/brello/BrelloApplication.kt` и `backend/src/main/resources/application.yaml` с JDBC на PostgreSQL
-- [ ] T008 Завести changelog в `backend/src/main/resources/db/changelog/db.changelog-master.yaml` и таблицу пользователей по `data-model.md` в `backend/src/main/resources/db/changelog/001-users.yaml`
-- [ ] T009 Отдать `GET /api/health` из `backend/src/main/kotlin/com/brello/adapter/rest/HealthController.kt` и страницу springdoc на `/swagger-ui.html` без входа
-- [ ] T010 Пустые пакеты `domain`, `application`, `adapter.rest`, `adapter.persistence`, `adapter.realtime`, `config` под `backend/src/main/kotlin/com/brello/`
+- [x] T006 Написать падающий тест `GET /api/health` → `{"status":"up"}` в `backend/src/test/kotlin/com/brello/adapter/rest/HealthSpec.kt`
+- [x] T007 Поднять приложение в `backend/src/main/kotlin/com/brello/BrelloApplication.kt` и `backend/src/main/resources/application.yaml` с JDBC на PostgreSQL
+- [x] T008 Завести changelog в `backend/src/main/resources/db/changelog/db.changelog-master.yaml` и таблицу пользователей по `data-model.md` в `backend/src/main/resources/db/changelog/001-users.yaml`
+- [x] T009 Отдать `GET /api/health` из `backend/src/main/kotlin/com/brello/adapter/rest/HealthController.kt` и страницу springdoc на `/swagger-ui.html` без входа
+- [x] T010 Пустые пакеты `domain`, `application`, `adapter.rest`, `adapter.persistence`, `adapter.realtime`, `config` под `backend/src/main/kotlin/com/brello/`
 
 **Checkpoint**: `docker compose up` поднимает базу и приложение, здоровье отвечает, описания операций открываются
 
@@ -47,10 +47,10 @@
 
 **Independent Test**: `POST /api/session` с `alfa`/`alfa` даёт 204, с чужим паролем 401, без входа `GET /api/boards` даёт 401
 
-- [ ] T011 [US1] Написать падающий тест входа в `backend/src/test/kotlin/com/brello/adapter/rest/SessionSpec.kt`: верный пароль 204, неверный 401, без входа список досок 401
-- [ ] T012 [US1] Положить сид двух пользователей один раз в `backend/src/main/resources/db/changelog/002-seed-users.yaml`: login `alfa` и `beta`, имена «Альфа» и «Бета», BCrypt, предусловие «ноль пользователей»
-- [ ] T013 [US1] Открыть сессию кукой в `backend/src/main/kotlin/com/brello/config/SecurityConfig.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/SessionController.kt` по `contracts/http.md`
-- [ ] T014 [US1] Нарисовать только экран входа в `frontend/src/Login.tsx` и токены в `frontend/src/styles.css` по `UI.md`: плита до 520px, пароли на плите, отказ — баннер мадженты
+- [x] T011 [US1] Написать падающий тест входа в `backend/src/test/kotlin/com/brello/adapter/rest/SessionSpec.kt`: верный пароль 204, неверный 401, без входа список досок 401
+- [x] T012 [US1] Положить сид двух пользователей один раз в `backend/src/main/resources/db/changelog/002-seed-users.yaml`: login `alfa` и `beta`, имена «Альфа» и «Бета», BCrypt, предусловие «ноль пользователей»
+- [x] T013 [US1] Открыть сессию кукой в `backend/src/main/kotlin/com/brello/config/SecurityConfig.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/SessionController.kt` по `contracts/http.md`
+- [x] T014 [US1] Нарисовать только экран входа в `frontend/src/Login.tsx` и токены в `frontend/src/styles.css` по `UI.md`: плита до 520px, пароли на плите, отказ — баннер мадженты
 
 **Checkpoint**: вход по quickstart, досок нет
 

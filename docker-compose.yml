@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: brello
+      POSTGRES_USER: brello
+      POSTGRES_PASSWORD: brello
+    volumes:
+      - brello-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brello -d brello"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/brello
+      SPRING_DATASOURCE_USERNAME: brello
+      SPRING_DATASOURCE_PASSWORD: brello
+    ports:
+      - "8080:8080"
+
+volumes:
+  brello-data:
