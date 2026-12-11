@@ -1,5 +1,6 @@
 package com.brello.adapter.rest
 
+import com.brello.application.ForbiddenException
 import com.brello.application.NotFoundException
 import com.brello.application.ValidationException
 import org.springframework.dao.DataIntegrityViolationException
@@ -28,6 +29,12 @@ class ApiErrorAdvice {
     fun validation(e: ValidationException): ResponseEntity<ApiError> =
         ResponseEntity
             .status(HttpStatus.BAD_REQUEST)
+            .body(ApiError(e.message))
+
+    @ExceptionHandler(ForbiddenException::class)
+    fun forbidden(e: ForbiddenException): ResponseEntity<ApiError> =
+        ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
             .body(ApiError(e.message))
 
     @ExceptionHandler(NotFoundException::class)

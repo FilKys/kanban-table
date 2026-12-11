@@ -18,9 +18,16 @@ export type Card = {
 
 export type Column = { id: string; name: string; position: number; cards: Card[] }
 
-export type Board = { id: string; name: string; revision: number; columns: Column[] }
+export type Board = { id: string; name: string; revision: number; authorId: string; columns: Column[] }
 
 export type Label = { id: string; name: string; color: string }
+
+// Допуск (specs/008-board-access/contracts/access.md)
+export type SystemUser = { id: string; displayName: string }
+
+export type BoardAccess = { authorId: string; invitees: SystemUser[] }
+
+export type Me = { id: string; login: string; displayName: string }
 
 // Демо-исполнители засеяны с фиксированными id (002-seed-users.yaml).
 export const ALFA_ID = '00000000-0000-0000-0000-000000000001'
@@ -70,4 +77,37 @@ export async function apiSend(method: string, path: string, body?: unknown): Pro
 export async function apiSendJson<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await apiSend(method, path, body)
   return (await response.json()) as T
+}
+
+// ----- Допуск -----
+
+/** Кто вошёл: id нужен, чтобы отличить автора доски от приглашённого. */
+export function getMe(): Promise<Me> {
+  return apiGet<Me>('/api/me')
+}
+
+/** Все учётки системы: для списка «Пригласить» на плите доступа. */
+export function getUsers(): Promise<SystemUser[]> {
+  return apiGet<SystemUser[]>('/api/users')
+}
+
+/** Состав допуска доски; сервер отдаёт его только автору (иначе 403/404). */
+export function getAccess(boardId: string): Promise<BoardAccess> {
+  return apiGet<BoardAccess>(`/api/boards/${boardId}/access`)
+}
+
+/** Пригласить пользователя на доску. */
+export async function inviteUser(
+  boardId: string,
+  userId: string,
+): Promise<void> {
+  await apiSend('POST', `/api/boards/${boardId}/access`, { userId })
+}
+
+/** Забрать приглашение. */
+export async function revokeAccess(
+  boardId: string,
+  userId: string,
+): Promise<void> {
+  await apiSend('DELETE', `/api/boards/${boardId}/access/${userId}`)
 }

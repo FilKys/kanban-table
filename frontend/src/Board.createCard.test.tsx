@@ -27,13 +27,14 @@ function card(id: string, title: string, position: number): Card {
   return { id, title, description: '', position, assigneeId: null, labelIds: [] }
 }
 
-type BoardModel = { id: string; name: string; revision: number; columns: Column[] }
+type BoardModel = { id: string; name: string; revision: number; authorId: string; columns: Column[] }
 
 function initialModel(): BoardModel {
   return {
     id: BOARD_ID,
     name: 'Проект Альфа',
     revision: 1,
+    authorId: 'author-1',
     columns: [
       { id: COL_TODO, name: 'Сделать', position: 0, cards: [card('c-1', 'Задача один', 0), card('c-2', 'Задача два', 1)] },
       { id: COL_DONE, name: 'Готово', position: 1, cards: [card('c-3', 'Задача три', 0)] },

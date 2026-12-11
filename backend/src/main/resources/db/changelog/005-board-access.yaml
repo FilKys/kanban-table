@@ -1,0 +1,68 @@
+databaseChangeLog:
+  # Автор доски: существующие строки достаются Альфе, затем NOT NULL и FK.
+  - changeSet:
+      id: 005-add-boards-author-id
+      author: brello
+      changes:
+        - addColumn:
+            tableName: boards
+            columns:
+              - column:
+                  name: author_id
+                  type: uuid
+        - sql:
+            sql: UPDATE boards SET author_id = '00000000-0000-0000-0000-000000000001' WHERE author_id IS NULL
+        - addNotNullConstraint:
+            tableName: boards
+            columnName: author_id
+            constraintName: nn_boards_author_id
+        - addForeignKeyConstraint:
+            baseTableName: boards
+            baseColumnNames: author_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_boards_author
+  # Приглашения: уникальная пара (board_id, user_id), каскад при удалении доски.
+  - changeSet:
+      id: 005-create-board-access
+      author: brello
+      changes:
+        - createTable:
+            tableName: board_access
+            columns:
+              - column:
+                  name: board_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: boards
+                    referencedColumnNames: id
+                    foreignKeyName: fk_board_access_board
+                    deleteCascade: true
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: users
+                    referencedColumnNames: id
+                    foreignKeyName: fk_board_access_user
+                    deleteCascade: true
+        - addPrimaryKey:
+            tableName: board_access
+            columnNames: board_id, user_id
+            constraintName: pk_board_access
+  # Уже существующие доски приглашают Бету, без дублей.
+  - changeSet:
+      id: 005-seed-beta-invitees
+      author: brello
+      changes:
+        - sql:
+            sql: >-
+              INSERT INTO board_access (board_id, user_id)
+              SELECT id, '00000000-0000-0000-0000-000000000002' FROM boards
+              WHERE author_id = '00000000-0000-0000-0000-000000000001'
+              AND NOT EXISTS (
+                SELECT 1 FROM board_access a
+                WHERE a.board_id = boards.id AND a.user_id = '00000000-0000-0000-0000-000000000002'
+              )

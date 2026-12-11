@@ -22,6 +22,7 @@ data class Board(
     val id: UUID,
     val name: String,
     val revision: Int,
+    val authorId: UUID,
     val columns: List<Column>,
 )
 
@@ -55,6 +56,18 @@ data class BoardSummary(
     val id: UUID,
     val name: String,
     val revision: Int,
+)
+
+/** Учётка без пароля и логина — для списков пользователей и приглашений. */
+data class UserRef(
+    val id: UUID,
+    val displayName: String,
+)
+
+/** Состав допуска доски: автор и приглашённые. */
+data class BoardAccess(
+    val authorId: UUID,
+    val invitees: List<UserRef>,
 )
 
 object BoardRules {
