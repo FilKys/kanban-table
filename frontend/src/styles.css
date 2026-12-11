@@ -290,6 +290,24 @@ body {
   justify-content: flex-end;
 }
 
+/* Узкий экран (UI.md): снег и «Выйти» переносятся строкой ниже, оставаясь
+   у правого края, а «Brello» остаётся по центру */
+@media (max-width: 630px) {
+  /* На всю ширину сцены: иначе шапка сжимается по содержимому,
+     и перенос «Снега»/«Выйти» не доходит до правого края */
+  .top-bar {
+    width: 100%;
+  }
+
+  .top-bar-actions {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    justify-self: end;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
 .login-plate {
   width: min(100%, 520px);
   padding: 48px 40px 32px;

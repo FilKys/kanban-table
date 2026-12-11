@@ -321,6 +321,71 @@ describe('FR-007: «Снег» на входе в правом верхнем у
   })
 })
 
+describe('переключатель снега в шапке приложений: слева от «Выйти» и кликабелен', () => {
+  function mockSession(): void {
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/boards/b-1') return wideBoard(3) as never
+      if (path === '/api/labels') return emptyLabels as never
+      if (path === '/api/me') return { id: 'a-1', login: 'alfa', displayName: 'Альфа' } as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+  }
+
+  /** «Снег» стоит левее «Выйти» (тот же ряд или перенос вместе — важен только порядок). */
+  async function assertSnowLeftOfLogout(prefix: string): Promise<void> {
+    const snowRect = (await waitFor('.snow-toggle')).getBoundingClientRect()
+    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+    expect(
+      snowRect.right,
+      `${prefix} «Снег» должен стоять левее «Выйти»: right «Снега» ${snowRect.right.toFixed(1)}, left «Выйти» ${logoutRect.left.toFixed(1)}`,
+    ).toBeLessThanOrEqual(logoutRect.left)
+  }
+
+  test('список досок: «Снег» левее «Выйти», клик включает снег (aria-pressed=true, «Снег вкл»)', async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(900, 700)
+    mountApp()
+    await assertSnowLeftOfLogout('список досок:')
+
+    const toggle = await waitFor('.snow-toggle')
+    expect(
+      toggle.textContent,
+      'выключенный тумблер в шапке приложений должен называться «Снег выкл»',
+    ).toBe('Снег выкл')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+
+    toggle.click()
+    const pressedToggle = await waitFor('.snow-toggle[aria-pressed="true"]')
+
+    const pressed = pressedToggle.getAttribute('aria-pressed')
+    expect(pressed, 'после клика aria-pressed тумблера должен стать true').toBe('true')
+    expect(
+      (await waitFor('.snow-toggle')).textContent,
+      'после клика подпись тумблера должна стать «Снег вкл»',
+    ).toBe('Снег вкл')
+
+    // порядок сохраняется и во включённом состоянии
+    await assertSnowLeftOfLogout('список досок со включённым снегом:')
+  })
+
+  test('открытая доска: «Снег» левее «Выйти»', async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(900, 700)
+    mountApp()
+    await waitFor('.scene.scene-app')
+    const plate = await waitFor('.board-open')
+    plate.click()
+    await waitFor('.columns-row')
+
+    await assertSnowLeftOfLogout('открытая доска:')
+  })
+})
+
 describe('узкая шапка при 360px: центровка заголовка и правый край кнопок сохраняются', () => {
   /** Заголовок по центру, «Снег» и «Выйти» у правого края, заголовок целиком виден.
    *  Кнопки могут уйти на вторую строку — проверяем только края, не общую строку. */
@@ -406,5 +471,100 @@ describe('узкая шапка при 360px: центровка заголов�
 
     const boardScene = await waitFor('.scene.scene-board')
     await assertNarrowHeader(boardScene, 'открытая доска:')
+  })
+})
+
+describe.each([600, 360])('узкая шапка при %dpx: перенос «Снег»/«Выйти» и целость «Brello»', (width) => {
+  /** Центровка заголовка, правый край кнопок и непересечение кнопок с заголовком. */
+  async function assertWrappedHeader(scene: HTMLElement, prefix: string): Promise<void> {
+    const sceneRect = scene.getBoundingClientRect()
+    const titleRect = (await waitFor('.screen-title')).getBoundingClientRect()
+    const snowRect = (await waitFor('.snow-toggle')).getBoundingClientRect()
+    const logoutRect = (await waitFor('.logout-button')).getBoundingClientRect()
+
+    const titleCenter = (titleRect.left + titleRect.right) / 2
+    const sceneCenter = (sceneRect.left + sceneRect.right) / 2
+    expect(
+      Math.abs(titleCenter - sceneCenter),
+      `${prefix} «Brello» должен стоять по центру окна: центр заголовка ${titleCenter.toFixed(1)}, центр сцены ${sceneCenter.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    const padding = parseFloat(getComputedStyle(scene).paddingRight)
+    const sceneRightEdge = sceneRect.right - padding
+
+    expect(
+      Math.abs(snowRect.right - sceneRightEdge),
+      `${prefix} «Снег» должен стоять у правого края сцены: край ${snowRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+    expect(
+      Math.abs(logoutRect.right - sceneRightEdge),
+      `${prefix} «Выйти» должен стоять у правого края сцены: край ${logoutRect.right.toFixed(1)}, край сцены ${sceneRightEdge.toFixed(1)}`,
+    ).toBeLessThanOrEqual(8)
+
+    // Кнопки не должны перекрывать заголовок: либо кнопка правее заголовка,
+    // либо кнопка целиком ниже его строки (перенос на вторую строку).
+    for (const [name, rect] of [
+      ['«Снег»', snowRect],
+      ['«Выйти»', logoutRect],
+    ] as const) {
+      const separated = titleRect.right < rect.left || rect.top >= titleRect.bottom
+      expect(
+        separated,
+        `${prefix} ${name} не должен пересекать «Brello»: заголовок [${titleRect.left.toFixed(1)}, ${titleRect.right.toFixed(1)}]x[${titleRect.top.toFixed(1)}, ${titleRect.bottom.toFixed(1)}], кнопка [${rect.left.toFixed(1)}, ${rect.right.toFixed(1)}]x[${rect.top.toFixed(1)}, ${rect.bottom.toFixed(1)}]`,
+      ).toBe(true)
+    }
+  }
+
+  function mockSession(): void {
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/boards/b-1') return wideBoard(3) as never
+      if (path === '/api/labels') return emptyLabels as never
+      if (path === '/api/me') return { id: 'a-1', login: 'alfa', displayName: 'Альфа' } as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+  }
+
+  test(`список досок при ${width}x700: шапка сходится`, async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(width, 700)
+    mountApp()
+    const scene = await waitFor('.scene.scene-app')
+    await assertWrappedHeader(scene, `список досок при ${width}px:`)
+  })
+
+  test(`открытая доска при ${width}x700: шапка сходится, после ошибки выхода раскладка не ломается`, async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(width, 700)
+    mountApp()
+    await waitFor('.scene.scene-app')
+    const plate = await waitFor('.board-open')
+    plate.click()
+    const boardScene = await waitFor('.scene.scene-board')
+    await waitFor('.columns-row')
+    await assertWrappedHeader(boardScene, `открытая доска при ${width}px:`)
+
+    // Ошибка выхода на открытой доске: DELETE /api/session отдаёт 500.
+    window.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      if (path === '/api/session') {
+        return new Response(null, { status: 500 })
+      }
+      return new Response(null, { status: 401 })
+    }) as typeof fetch
+
+    const logout = await waitFor('.logout-button')
+    logout.click()
+    const banner = await waitFor('.banner-error')
+    expect(
+      banner.textContent,
+      'после неудачного выхода должен появиться баннер «Не удалось выйти»',
+    ).toContain('Не удалось выйти')
+
+    await assertWrappedHeader(boardScene, `открытая доска при ${width}px после ошибки выхода:`)
   })
 })
