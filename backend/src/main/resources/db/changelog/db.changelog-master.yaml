@@ -2,4 +2,10 @@ databaseChangeLog:
   - include:
       file: db/changelog/001-users.yaml
   - include:
+      file: db/changelog/003-board.yaml
+  # Демо-сид идёт до 002. Пользователи — только при нуле строк в users (data-model «Демо, один раз»);
+  # доски — когда досок ещё нет, даже если пользователи уже есть (например, после 002). 002 не трогаем.
+  - include:
+      file: db/changelog/004-seed-demo.yaml
+  - include:
       file: db/changelog/002-seed-users.yaml

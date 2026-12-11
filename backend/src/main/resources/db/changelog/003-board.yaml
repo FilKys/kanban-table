@@ -1,0 +1,200 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-boards
+      author: brello
+      changes:
+        - createTable:
+            tableName: boards
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: revision
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: 003-create-columns
+      author: brello
+      changes:
+        - createTable:
+            tableName: columns
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: board_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: boards
+                    referencedColumnNames: id
+                    foreignKeyName: fk_columns_board
+                    deleteCascade: true
+              - column:
+                  name: name
+                  type: varchar(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: position
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: columns
+            columnNames: board_id, position
+            constraintName: uq_columns_board_position
+            deferrable: true
+            initiallyDeferred: true
+  - changeSet:
+      id: 003-create-cards
+      author: brello
+      changes:
+        - createTable:
+            tableName: cards
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: column_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: columns
+                    referencedColumnNames: id
+                    foreignKeyName: fk_cards_column
+                    deleteCascade: true
+              - column:
+                  name: title
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+                  defaultValue: ''
+                  constraints:
+                    nullable: false
+              - column:
+                  name: assignee_id
+                  type: uuid
+                  constraints:
+                    referencedTableName: users
+                    referencedColumnNames: id
+                    foreignKeyName: fk_cards_assignee
+                    onDelete: SET NULL
+              - column:
+                  name: position
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: cards
+            columnNames: column_id, position
+            constraintName: uq_cards_column_position
+            deferrable: true
+            initiallyDeferred: true
+  - changeSet:
+      id: 003-create-labels
+      author: brello
+      changes:
+        - createTable:
+            tableName: labels
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: color
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: labels
+            columnNames: name
+            constraintName: uq_labels_name
+        - sql:
+            sql: >-
+              ALTER TABLE labels
+              ADD CONSTRAINT ck_labels_color
+              CHECK (color IN ('cyan', 'magenta', 'green', 'amber'))
+  - changeSet:
+      id: 003-create-card-labels
+      author: brello
+      changes:
+        - createTable:
+            tableName: card_labels
+            columns:
+              - column:
+                  name: card_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: cards
+                    referencedColumnNames: id
+                    foreignKeyName: fk_card_labels_card
+                    deleteCascade: true
+              - column:
+                  name: label_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: labels
+                    referencedColumnNames: id
+                    foreignKeyName: fk_card_labels_label
+                    deleteCascade: true
+        - addPrimaryKey:
+            tableName: card_labels
+            columnNames: card_id, label_id
+            constraintName: pk_card_labels

@@ -1,6 +1,6 @@
 package com.brello.adapter.rest
 
-import com.brello.config.BrelloUser
+import com.brello.adapter.persistence.BrelloUser
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
@@ -56,12 +56,10 @@ class SessionController(
     }
 
     @GetMapping("/api/me")
-    fun me(): ResponseEntity<MeResponse> {
-        val user = SecurityContextHolder.getContext().authentication?.principal
-        return if (user is BrelloUser) {
-            ResponseEntity.ok(MeResponse(user.id, user.login, user.displayName))
-        } else {
-            ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
-        }
+    fun me(): MeResponse {
+        // Учётки читаются из users через JDBC; principal обязан быть строкой users.
+        val principal = SecurityContextHolder.getContext().authentication?.principal
+        check(principal is BrelloUser) { "Principal is not a Brello user" }
+        return MeResponse(principal.id, principal.login, principal.displayName)
     }
 }

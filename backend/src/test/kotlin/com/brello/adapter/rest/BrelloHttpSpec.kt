@@ -5,7 +5,9 @@ import io.kotest.core.spec.Spec
 import io.kotest.core.spec.style.FreeSpec
 import org.springframework.boot.SpringApplication
 import org.springframework.boot.web.context.WebServerApplicationContext
+import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.test.context.support.TestPropertySourceUtils
 import org.testcontainers.containers.PostgreSQLContainer
 import java.net.URI
 import java.net.http.HttpClient
@@ -81,12 +83,18 @@ abstract class BrelloHttpSpec : FreeSpec() {
                 )
             }
         val springApp = SpringApplication(BrelloApplication::class.java)
-        springApp.setDefaultProperties(
-            datasource +
-                mapOf(
-                    "server.port" to "0",
-                    "spring.liquibase.enabled" to "false",
-                ),
+        // Properties added here sit above application.yaml in the environment,
+        // unlike setDefaultProperties, which has the lowest precedence and is
+        // silently overridden by application.yaml.
+        springApp.addInitializers(
+            ApplicationContextInitializer<ConfigurableApplicationContext> { context ->
+                TestPropertySourceUtils.addInlinedPropertiesToEnvironment(
+                    context,
+                    *(datasource + mapOf("server.port" to "0"))
+                        .map { (key, value) -> "$key=$value" }
+                        .toTypedArray(),
+                )
+            },
         )
         app = springApp.run()
         port = (app as WebServerApplicationContext).webServer.port
@@ -98,6 +106,14 @@ abstract class BrelloHttpSpec : FreeSpec() {
     }
 
     private fun cleanExternalSchema() {
+        // Refuse to wipe anything that does not look like a dedicated test
+        // database: either a test=1 query flag or a brello-test database label.
+        val url = externalJdbcUrl!!
+        val looksLikeTestDb = url.contains("brello-test", ignoreCase = true) || url.contains("test=1")
+        check(looksLikeTestDb) {
+            "BRELLO_TEST_JDBC_URL must point to a dedicated test database " +
+                "(URL must contain 'brello-test' or '?test=1'), refusing to drop schema for: $url"
+        }
         val user = System.getenv("BRELLO_TEST_DB_USER") ?: "brello"
         val password = System.getenv("BRELLO_TEST_DB_PASSWORD") ?: "brello"
         DriverManager.getConnection(externalJdbcUrl, user, password).use { connection ->
@@ -111,30 +127,76 @@ abstract class BrelloHttpSpec : FreeSpec() {
     data class HttpAnswer(
         val status: Int,
         val body: String,
+        /** The session (HttpOnly) cookie, e.g. "SESSION=abc". */
         val setCookie: String?,
+        /** All cookies as "name=value; name=value", including the CSRF cookie. */
+        val allCookies: String?,
     )
 
-    fun get(path: String): HttpAnswer =
+    /** Logs in and returns all cookies ("SESSION=...; XSRF-TOKEN=...") for later requests. */
+    fun login(
+        login: String,
+        password: String,
+    ): String {
+        val response = post("/api/session", """{"login":"$login","password":"$password"}""")
+        check(response.status == 204) { "Login as $login failed with ${response.status}" }
+        return response.allCookies!!
+    }
+
+    fun get(
+        path: String,
+        cookie: String? = null,
+    ): HttpAnswer =
         exchange(
-            HttpRequest
-                .newBuilder()
-                .GET()
-                .uri(uri(path))
-                .build(),
+            requestBuilder(path, cookie).GET().build(),
         )
 
     fun post(
         path: String,
         jsonBody: String,
+        cookie: String? = null,
     ): HttpAnswer =
         exchange(
-            HttpRequest
-                .newBuilder()
+            requestBuilder(path, cookie)
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .header("Content-Type", "application/json")
-                .uri(uri(path))
                 .build(),
         )
+
+    fun delete(
+        path: String,
+        cookie: String? = null,
+    ): HttpAnswer =
+        exchange(
+            requestBuilder(path, cookie).DELETE().build(),
+        )
+
+    fun patch(
+        path: String,
+        jsonBody: String,
+        cookie: String? = null,
+    ): HttpAnswer =
+        exchange(
+            requestBuilder(path, cookie)
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(jsonBody))
+                .header("Content-Type", "application/json")
+                .build(),
+        )
+
+    private fun requestBuilder(
+        path: String,
+        cookie: String?,
+    ): HttpRequest.Builder {
+        val builder = HttpRequest.newBuilder().uri(uri(path))
+        if (cookie != null) {
+            builder.header("Cookie", cookie)
+            // The CSRF cookie value doubles as the CSRF header for mutating requests.
+            Regex("XSRF-TOKEN=([^;]+)").find(cookie)?.groupValues?.get(1)?.let { token ->
+                builder.header("X-XSRF-TOKEN", token)
+            }
+        }
+        return builder
+    }
 
     private fun uri(path: String): URI = URI.create("http://localhost:$port$path")
 
@@ -143,10 +205,14 @@ abstract class BrelloHttpSpec : FreeSpec() {
         // Several Set-Cookie headers may arrive (CSRF plus session); the session
         // cookie is the one marked HttpOnly.
         val cookies = response.headers().allValues("Set-Cookie")
+        val allCookies = cookies.joinToString("; ") { it.substringBefore(";") }
         return HttpAnswer(
             status = response.statusCode(),
             body = response.body(),
-            setCookie = cookies.firstOrNull { it.contains("HttpOnly", ignoreCase = true) } ?: cookies.firstOrNull(),
+            setCookie =
+                cookies.firstOrNull { it.contains("HttpOnly", ignoreCase = true) }
+                    ?: cookies.firstOrNull(),
+            allCookies = allCookies.ifEmpty { null },
         )
     }
 }

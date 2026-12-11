@@ -1,5 +1,6 @@
 package com.brello.config
 
+import com.brello.adapter.persistence.JdbcUserDetailsService
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletException
 import jakarta.servlet.http.HttpServletRequest
@@ -14,10 +15,6 @@ import org.springframework.security.authentication.ProviderManager
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
-import org.springframework.security.core.GrantedAuthority
-import org.springframework.security.core.userdetails.UserDetails
-import org.springframework.security.core.userdetails.UserDetailsService
-import org.springframework.security.core.userdetails.UsernameNotFoundException
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.SecurityFilterChain
@@ -30,37 +27,6 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
 import java.nio.charset.StandardCharsets
-import java.util.UUID
-
-data class BrelloUser(
-    val id: UUID,
-    val login: String,
-    val displayName: String,
-    val passwordHash: String,
-) : UserDetails {
-    override fun getUsername(): String = login
-
-    override fun getPassword(): String = passwordHash
-
-    override fun getAuthorities(): Collection<GrantedAuthority> = emptyList()
-
-    override fun isAccountNonExpired(): Boolean = true
-
-    override fun isAccountNonLocked(): Boolean = true
-
-    override fun isCredentialsNonExpired(): Boolean = true
-
-    override fun isEnabled(): Boolean = true
-}
-
-private class BrelloUserDetailsService(
-    private val users: Map<String, BrelloUser>,
-) : UserDetailsService {
-    override fun loadUserByUsername(username: String): UserDetails {
-        val user = users[username] ?: throw UsernameNotFoundException("Unknown login")
-        return user
-    }
-}
 
 /**
  * Writes the deferred CSRF token to the XSRF-TOKEN cookie on every request,
@@ -89,31 +55,12 @@ private fun writeUnauthorized(response: HttpServletResponse) {
 @Configuration
 @EnableWebSecurity
 class SecurityConfig {
-    private val demoUsers: Map<String, BrelloUser> =
-        listOf(
-            BrelloUser(
-                id = UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                login = "alfa",
-                displayName = "Альфа",
-                passwordHash = "\$2a\$10\$9lw28HD.cSMOyDKtm548y.bsp5aviuRhp86CyDzW5DjkCfuxGS/wa",
-            ),
-            BrelloUser(
-                id = UUID.fromString("00000000-0000-0000-0000-000000000002"),
-                login = "beta",
-                displayName = "Бета",
-                passwordHash = "\$2a\$10\$dr4yy1rxNlZns1RNEDGPbemAbiiyNnxQo4uZj6EVP8Y5lvpnP0qMC",
-            ),
-        ).associateBy { it.login }
-
     @Bean
     fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
 
     @Bean
-    fun userDetailsService(): UserDetailsService = BrelloUserDetailsService(demoUsers)
-
-    @Bean
     fun authenticationManager(
-        userDetailsService: UserDetailsService,
+        userDetailsService: JdbcUserDetailsService,
         passwordEncoder: PasswordEncoder,
     ): AuthenticationManager {
         val provider = DaoAuthenticationProvider()

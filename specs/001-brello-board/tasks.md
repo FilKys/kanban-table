@@ -62,14 +62,14 @@
 
 **Independent Test**: новая доска имеет колонки «Сделать», «В работе», «Готово»; фильтр исполнителя и меток совпадает с `data-model.md`; удаление доски забирает содержимое
 
-- [ ] T015 [US2] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/BoardSpec.kt`: создание доски возвращает три колонки с этими именами; пустое имя и имя доски длиннее 120 символов не сохраняются; удаление доски удаляет колонки и карточки
-- [ ] T016 [P] [US2] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/CardFilterSpec.kt`: название карточки 1–200 символов, описание до 4000, исполнитель пустой допустим; фильтр `assignee` и повтор `label` оставляет карточку только если исполнитель совпал и есть хотя бы одна выбранная метка
-- [ ] T017 [US2] Добавить таблицы доски, колонки, карточки, метки и связи в `backend/src/main/resources/db/changelog/003-board.yaml` по полям `data-model.md`
-- [ ] T018 [US2] Положить демо один раз в `backend/src/main/resources/db/changelog/004-seed-demo.yaml`: доски «Релиз» и «Черновики», 22 карточки, оба исполнителя, карточки без исполнителя, все четыре цвета, хотя бы две карточки с двумя метками
-- [ ] T019 [P] [US2] Описать домен в `backend/src/main/kotlin/com/brello/domain/Board.kt` без импорта Spring и JDBC
-- [ ] T020 [US2] Сделать сценарии доски в `backend/src/main/kotlin/com/brello/application/BoardService.kt`: создать, переименовать, удалить доску и колонку, переставить колонку, карточка, метка
-- [ ] T021 [US2] Реализовать порт JDBC в `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcBoardStore.kt`. Запись блокирует строку доски и увеличивает `revision`. Правка карточки не пишет `position` и `column_id`
-- [ ] T022 [US2] Отдать HTTP из `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` по `contracts/http.md`
+- [x] T015 [US2] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/BoardSpec.kt`: создание доски возвращает три колонки с этими именами; пустое имя и имя доски длиннее 120 символов не сохраняются; удаление доски удаляет колонки и карточки
+- [x] T016 [P] [US2] Написать падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/CardFilterSpec.kt`: название карточки 1–200 символов, описание до 4000, исполнитель пустой допустим; фильтр `assignee` и повтор `label` оставляет карточку только если исполнитель совпал и есть хотя бы одна выбранная метка
+- [x] T017 [US2] Добавить таблицы доски, колонки, карточки, метки и связи в `backend/src/main/resources/db/changelog/003-board.yaml` по полям `data-model.md`
+- [x] T018 [US2] Положить демо один раз в `backend/src/main/resources/db/changelog/004-seed-demo.yaml`: доски «Релиз» и «Черновики», 22 карточки, оба исполнителя, карточки без исполнителя, все четыре цвета, хотя бы две карточки с двумя метками
+- [x] T019 [P] [US2] Описать домен в `backend/src/main/kotlin/com/brello/domain/Board.kt` без импорта Spring и JDBC
+- [x] T020 [US2] Сделать сценарии доски в `backend/src/main/kotlin/com/brello/application/BoardService.kt`: создать, переименовать, удалить доску и колонку, переставить колонку, карточка, метка
+- [x] T021 [US2] Реализовать порт JDBC в `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcBoardStore.kt`. Запись блокирует строку доски и увеличивает `revision`. Правка карточки не пишет `position` и `column_id`
+- [x] T022 [US2] Отдать HTTP из `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` по `contracts/http.md`
 
 **Checkpoint**: демо читается, фильтр совпадает с базой, живого канала ещё нет
 

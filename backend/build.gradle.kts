@@ -58,8 +58,14 @@ val buildFrontend by tasks.registering(Exec::class) {
 }
 
 val copyFrontendDist by tasks.registering(Copy::class) {
-    from(frontendDist)
-    into(layout.buildDirectory.dir("resources/main/static"))
+    from(frontendDist) {
+        into("static")
+    }
+    into(layout.buildDirectory.dir("resources/main"))
+    // Чистим static перед копированием, чтобы инкрементальная сборка не копила старые assets.
+    doFirst {
+        delete(layout.buildDirectory.dir("resources/main/static"))
+    }
     dependsOn(buildFrontend)
 }
 
