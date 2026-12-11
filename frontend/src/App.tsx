@@ -68,7 +68,7 @@ function App() {
   }
 
   return (
-    <main className="scene scene-app">
+    <main className={view.kind === 'board' ? 'scene scene-app scene-board' : 'scene scene-app'}>
       <div className="top-bar">
         <h1 className="screen-title">Brello</h1>
         {logoutError && (

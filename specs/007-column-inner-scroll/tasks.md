@@ -40,12 +40,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] Написать падающий Vitest в `frontend/src/column-scroll.test.ts` по образцу `frontend/src/inline-form.test.ts`: в `frontend/src/styles.css` у `.scene-board` есть `height: 100dvh`, `max-height: 100dvh`, `min-height: 0`, `overflow: clip`, `display: flex`, `flex-direction: column` и `padding-bottom: 24px`; у `.scene-board .board-view` есть `flex: 1 1 auto`, `min-height: 0`, `display: flex`, `flex-direction: column`; у `.scene-board .columns-row` есть `flex: 1 1 auto`, `min-height: 0`, `align-items: stretch`, `overflow-y: hidden`; у `.scene-board .column` есть `display: flex`, `flex-direction: column`, `min-height: 0` и нет объявления `overflow`; у `.scene-board .card-list` есть `flex: 1 1 auto`, `min-height: 0`, `overflow-y: auto`; в `frontend/src/App.tsx` класс `scene-board` добавляется только при `view.kind === 'board'`. На текущих файлах тест красный.
+- [x] T001 [US1] Написать падающий Vitest в `frontend/src/column-scroll.test.ts` по образцу `frontend/src/inline-form.test.ts`: в `frontend/src/styles.css` у `.scene-board` есть `height: 100dvh`, `max-height: 100dvh`, `min-height: 0`, `overflow: clip`, `display: flex`, `flex-direction: column` и `padding-bottom: 24px`; у `.scene-board .board-view` есть `flex: 1 1 auto`, `min-height: 0`, `display: flex`, `flex-direction: column`; у `.scene-board .columns-row` есть `flex: 1 1 auto`, `min-height: 0`, `align-items: stretch`, `overflow-y: hidden`; у `.scene-board .column` есть `display: flex`, `flex-direction: column`, `min-height: 0` и нет объявления `overflow`; у `.scene-board .card-list` есть `flex: 1 1 auto`, `min-height: 0`, `overflow-y: auto`; в `frontend/src/App.tsx` класс `scene-board` добавляется только при `view.kind === 'board'`. На текущих файлах тест красный.
 
 ### Implementation for User Story 1
 
-- [ ] T002 [P] [US1] В `frontend/src/App.tsx` добавлять класс `scene-board` на `<main>` только когда `view.kind === 'board'`. Вход и список досок класс не получают. `frontend/src/Board.tsx` не менять.
-- [ ] T003 [P] [US1] В `frontend/src/styles.css` после `.scene-app` добавить правила `.scene-board` из `specs/007-column-inner-scroll/research.md`: сцена `height: 100dvh` и `overflow: clip`, ряд тянется (`align-items: stretch`), лист только у `.card-list` (`overflow-y: auto`). На `.column` не ставить `overflow: hidden`. Правило «Страница доски вниз не листается» и «Колонка доходит до низа окна» из `specs/007-column-inner-scroll/data-model.md` закрывает этот файл. Тест T001 зелёный.
+- [x] T002 [P] [US1] В `frontend/src/App.tsx` добавлять класс `scene-board` на `<main>` только когда `view.kind === 'board'`. Вход и список досок класс не получают. `frontend/src/Board.tsx` не менять.
+- [x] T003 [P] [US1] В `frontend/src/styles.css` после `.scene-app` добавить правила `.scene-board` из `specs/007-column-inner-scroll/research.md`: сцена `height: 100dvh` и `overflow: clip`, ряд тянется (`align-items: stretch`), лист только у `.card-list` (`overflow-y: auto`). На `.column` не ставить `overflow: hidden`. Правило «Страница доски вниз не листается» и «Колонка доходит до низа окна» из `specs/007-column-inner-scroll/data-model.md` закрывает этот файл. Тест T001 зелёный.
 
 **Checkpoint**: тест зелёный; короткая колонка доходит до низа окна, длинная листается внутри, страница стоит
 
@@ -59,7 +59,7 @@
 
 ### Tests for User Story 2
 
-- [ ] T004 [US2] В `frontend/src/column-scroll.test.ts` дописать проверку: у `.columns-row` в `frontend/src/styles.css` объявлено `overflow-x: auto`, а тело `.scene-board .columns-row` не содержит `overflow-x`. В `frontend/src/styles.css` не добавлять вторую вёрстку и не перекрывать горизонтальный лист ряда. Общий `.scene` не менять, чтобы вход и список досок не запирались.
+- [x] T004 [US2] В `frontend/src/column-scroll.test.ts` дописать проверку: у `.columns-row` в `frontend/src/styles.css` объявлено `overflow-x: auto`, а тело `.scene-board .columns-row` не содержит `overflow-x`. В `frontend/src/styles.css` не добавлять вторую вёрстку и не перекрывать горизонтальный лист ряда. Общий `.scene` не менять, чтобы вход и список досок не запирались.
 
 **Checkpoint**: ряд листается вбок, страница вниз не уезжает, список досок по-прежнему может листать страницу
 
