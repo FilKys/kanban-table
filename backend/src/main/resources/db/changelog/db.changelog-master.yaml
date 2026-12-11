@@ -9,3 +9,6 @@ databaseChangeLog:
       file: db/changelog/004-seed-demo.yaml
   - include:
       file: db/changelog/002-seed-users.yaml
+  # Допуск к доске: автор, приглашения, доски существующих строк достаются Альфе и приглашают Бету.
+  - include:
+      file: db/changelog/005-board-access.yaml

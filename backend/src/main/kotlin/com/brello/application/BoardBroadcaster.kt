@@ -9,4 +9,10 @@ import java.util.UUID
 interface BoardBroadcaster {
     /** Разослать подписчикам доски актуальный снимок с новой ревизией. */
     fun boardChanged(boardId: UUID)
+
+    /** Доступ пользователя к доске отозван: снять его сокеты с этой доски. */
+    fun accessRevoked(
+        boardId: UUID,
+        userId: UUID,
+    )
 }

@@ -26,7 +26,7 @@
 
 **Purpose**: схема автора и приглашений, без которой истории не проверить.
 
-- [ ] T001 Changelog Liquibase: колонка `boards.author_id` обязательна, FK на пользователя; для уже существующих строк — Альфа `00000000-0000-0000-0000-000000000001`; таблица `board_access(board_id, user_id)` с уникальной парой; для уже существующих досок приглашение Беты `00000000-0000-0000-0000-000000000002` без дублей; старые changeset не переписывать. Файлы `backend/src/main/resources/db/changelog/db.changelog-master.yaml` и новый changelog рядом с `backend/src/main/resources/db/changelog/003-board.yaml`.
+- [x] T001 Changelog Liquibase: колонка `boards.author_id` обязательна, FK на пользователя; для уже существующих строк — Альфа `00000000-0000-0000-0000-000000000001`; таблица `board_access(board_id, user_id)` с уникальной парой; для уже существующих досок приглашение Беты `00000000-0000-0000-0000-000000000002` без дублей; старые changeset не переписывать. Файлы `backend/src/main/resources/db/changelog/db.changelog-master.yaml` и новый changelog рядом с `backend/src/main/resources/db/changelog/003-board.yaml`.
 
 **Checkpoint**: схема поднимается на PostgreSQL
 
@@ -40,13 +40,13 @@
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] Падающий Kotest на PostgreSQL в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: Альфа создаёт доску, список Беты её не содержит, `GET /api/boards/{id}` у Беты — 404; после `POST /api/boards/{id}/access` Бета видит доску и `PATCH` карточки проходит; повторный invite — одна связь; `GET /api/users` отдаёт id и displayName.
+- [x] T002 [US1] Падающий Kotest на PostgreSQL в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: Альфа создаёт доску, список Беты её не содержит, `GET /api/boards/{id}` у Беты — 404; после `POST /api/boards/{id}/access` Бета видит доску и `PATCH` карточки проходит; повторный invite — одна связь; `GET /api/users` отдаёт id и displayName.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] В `backend/src/main/kotlin/com/brello/domain/Board.kt` и `backend/src/main/kotlin/com/brello/application/BoardService.kt` хранить `authorId`, создавать доску от текущего пользователя, фильтровать список, пускать чтение и правку содержимого только автору или приглашённому, иначе как неизвестная доска; приглашение существующего пользователя кроме автора.
-- [ ] T004 [US1] JDBC и ответы: `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcBoardStore.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/BoardResponses.kt` — `authorId` в снимке, `GET /api/users`, `POST /api/boards/{id}/access` по `specs/008-board-access/contracts/access.md`.
-- [ ] T005 [US1] `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` принимает `watch` только при доступе.
+- [x] T003 [US1] В `backend/src/main/kotlin/com/brello/domain/Board.kt` и `backend/src/main/kotlin/com/brello/application/BoardService.kt` хранить `authorId`, создавать доску от текущего пользователя, фильтровать список, пускать чтение и правку содержимого только автору или приглашённому, иначе как неизвестная доска; приглашение существующего пользователя кроме автора.
+- [x] T004 [US1] JDBC и ответы: `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcBoardStore.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/BoardResponses.kt` — `authorId` в снимке, `GET /api/users`, `POST /api/boards/{id}/access` по `specs/008-board-access/contracts/access.md`.
+- [x] T005 [US1] `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` принимает `watch` только при доступе.
 
 **Checkpoint**: T002 зелёный, приглашённый правит, чужая доска — 404
 
@@ -60,12 +60,12 @@
 
 ### Tests for User Story 2
 
-- [ ] T006 [US2] Падающий Kotest в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: после отзыва список Беты без доски, `GET` — 404; отзыв неприглашённого — 204; живой `watch` Беты после отзыва больше не получает снимки. Файл `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` остаётся целью реализации.
+- [x] T006 [US2] Падающий Kotest в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: после отзыва список Беты без доски, `GET` — 404; отзыв неприглашённого — 204; живой `watch` Беты после отзыва больше не получает снимки. Файл `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt` остаётся целью реализации.
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] `DELETE /api/boards/{id}/access/{userId}` в `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` и `backend/src/main/kotlin/com/brello/application/BoardService.kt`: снять приглашение, 204 если строки не было, 400 если `userId` автор; снять сокеты отозванного в `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt`.
-- [ ] T008 [US2] В `frontend/src/live.ts` и `frontend/src/Board.tsx` закрытие допуска уводит к списку досок.
+- [x] T007 [US2] `DELETE /api/boards/{id}/access/{userId}` в `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` и `backend/src/main/kotlin/com/brello/application/BoardService.kt`: снять приглашение, 204 если строки не было, 400 если `userId` автор; снять сокеты отозванного в `backend/src/main/kotlin/com/brello/adapter/realtime/BoardSocket.kt`.
+- [x] T008 [US2] В `frontend/src/live.ts` и `frontend/src/Board.tsx` закрытие допуска уводит к списку досок.
 
 **Checkpoint**: отзыв закрывает список и открытый вид
 
@@ -79,14 +79,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T009 [P] [US3] Падающий Kotest в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: приглашённый на `POST`/`DELETE` access — 403; автор на снятие себя — 400; `GET /api/boards/{id}/access` только автору; демо «Релиз» и «Черновики» в списках Альфы и Беты.
-- [ ] T010 [P] [US3] Падающий Vitest плиты в `frontend/src/Board.access.test.tsx`: у автора кнопка «Доступ», пустой список — «Никого не приглашено», «Пригласить» и «Забрать»; без `authorId` текущего пользователя кнопки нет.
+- [x] T009 [P] [US3] Падающий Kotest в `backend/src/test/kotlin/com/brello/adapter/rest/BoardAccessSpec.kt`: приглашённый на `POST`/`DELETE` access — 403; автор на снятие себя — 400; `GET /api/boards/{id}/access` только автору; демо «Релиз» и «Черновики» в списках Альфы и Беты.
+- [x] T010 [P] [US3] Падающий Vitest плиты в `frontend/src/Board.access.test.tsx`: у автора кнопка «Доступ», пустой список — «Никого не приглашено», «Пригласить» и «Забрать»; без `authorId` текущего пользователя кнопки нет.
 
 ### Implementation for User Story 3
 
-- [ ] T011 [US3] `GET /api/boards/{id}/access` и 403 для приглашённого в `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/ApiErrorAdvice.kt`.
-- [ ] T012 [US3] Плита в `frontend/src/Board.tsx`, запросы в `frontend/src/api.ts`, стили по `UI.md` в `frontend/src/styles.css`: шапка `board-head`, тихая кнопка «Доступ», плита поверх доски.
-- [ ] T013 [US3] Абзац про плиту «Доступ» в `UI.md`.
+- [x] T011 [US3] `GET /api/boards/{id}/access` и 403 для приглашённого в `backend/src/main/kotlin/com/brello/adapter/rest/BoardController.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/ApiErrorAdvice.kt`.
+- [x] T012 [US3] Плита в `frontend/src/Board.tsx`, запросы в `frontend/src/api.ts`, стили по `UI.md` в `frontend/src/styles.css`: шапка `board-head`, тихая кнопка «Доступ», плита поверх доски.
+- [x] T013 [US3] Абзац про плиту «Доступ» в `UI.md`.
 
 **Checkpoint**: только автор видит плиту, демо общие
 
@@ -96,7 +96,7 @@
 
 **Purpose**: сверить сценарии и не сломать гонки
 
-- [ ] T014 Пройти `specs/008-board-access/quickstart.md` и оставить зелёными `backend/src/test/kotlin/com/brello/application/RaceSpec.kt` и `backend/src/test/kotlin/com/brello/adapter/rest/BoardSpec.kt`
+- [x] T014 Пройти `specs/008-board-access/quickstart.md` и оставить зелёными `backend/src/test/kotlin/com/brello/application/RaceSpec.kt` и `backend/src/test/kotlin/com/brello/adapter/rest/BoardSpec.kt`
 
 ---
 

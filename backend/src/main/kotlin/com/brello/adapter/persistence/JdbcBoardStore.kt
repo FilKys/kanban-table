@@ -8,12 +8,14 @@ import com.brello.application.MoveColumn
 import com.brello.application.NotFoundException
 import com.brello.application.ValidationException
 import com.brello.domain.Board
+import com.brello.domain.BoardAccess
 import com.brello.domain.BoardRules
 import com.brello.domain.BoardSummary
 import com.brello.domain.Card
 import com.brello.domain.Column
 import com.brello.domain.Label
 import com.brello.domain.LabelColor
+import com.brello.domain.UserRef
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
@@ -33,16 +35,25 @@ class JdbcBoardStore(
     private val jdbc: JdbcTemplate,
     private val transactions: TransactionTemplate,
 ) : BoardStore {
-    override fun listBoards(): List<BoardSummary> =
+    // Допуск: автор или приглашённый (data-model «Доступ»); порядок создания.
+    override fun listBoards(userId: UUID): List<BoardSummary> =
         jdbc.query(
-            "SELECT id, name, revision FROM boards ORDER BY created_at, id",
-        ) { rs, _ ->
-            BoardSummary(
-                id = rs.getObject("id", UUID::class.java),
-                name = rs.getString("name"),
-                revision = rs.getInt("revision"),
-            )
-        }
+            """
+            SELECT id, name, revision FROM boards
+            WHERE author_id = ?
+               OR EXISTS (SELECT 1 FROM board_access a WHERE a.board_id = boards.id AND a.user_id = ?)
+            ORDER BY created_at, id
+            """.trimIndent(),
+            { rs, _ ->
+                BoardSummary(
+                    id = rs.getObject("id", UUID::class.java),
+                    name = rs.getString("name"),
+                    revision = rs.getInt("revision"),
+                )
+            },
+            userId,
+            userId,
+        )
 
     override fun userExists(userId: UUID): Boolean {
         val found =
@@ -54,17 +65,50 @@ class JdbcBoardStore(
         return found.isNotEmpty()
     }
 
+    override fun hasAccess(
+        boardId: UUID,
+        userId: UUID,
+    ): Boolean =
+        jdbc
+            .query(
+                """
+                SELECT 1 FROM boards b
+                WHERE b.id = ?
+                  AND (b.author_id = ?
+                       OR EXISTS (SELECT 1 FROM board_access a WHERE a.board_id = b.id AND a.user_id = ?))
+                """.trimIndent(),
+                { rs, _ -> rs.getInt(1) },
+                boardId,
+                userId,
+                userId,
+            ).isNotEmpty()
+
+    override fun isAuthor(
+        boardId: UUID,
+        userId: UUID,
+    ): Boolean =
+        jdbc
+            .query(
+                "SELECT 1 FROM boards WHERE id = ? AND author_id = ?",
+                { rs, _ -> rs.getInt(1) },
+                boardId,
+                userId,
+            ).isNotEmpty()
+
     // Чтение в одной транзакции: ревизия и содержимое снимка из одной ревизии.
     override fun readBoard(
         boardId: UUID,
         filter: BoardFilter,
     ): Board? = transactions.execute { loadBoard(boardId, filter) }
 
-    override fun createBoard(name: String): Board {
+    override fun createBoard(
+        name: String,
+        authorId: UUID,
+    ): Board {
         val boardId = UUID.randomUUID()
         // Новая доска получает revision = 0 и три колонки по умолчанию за одну транзакцию.
         return transactions.execute {
-            jdbc.update("INSERT INTO boards (id, name, revision) VALUES (?, ?, 0)", boardId, name)
+            jdbc.update("INSERT INTO boards (id, name, revision, author_id) VALUES (?, ?, 0, ?)", boardId, name, authorId)
             BoardRules.DEFAULT_COLUMNS.forEachIndexed { index, columnName ->
                 jdbc.update(
                     "INSERT INTO columns (id, board_id, name, position) VALUES (?, ?, ?, ?)",
@@ -351,6 +395,61 @@ class JdbcBoardStore(
         } ?: throw IllegalStateException("Пустая транзакция")
     }
 
+    override fun listUsers(): List<UserRef> =
+        jdbc.query("SELECT id, display_name FROM users ORDER BY created_at, id") { rs, _ ->
+            UserRef(
+                id = rs.getObject("id", UUID::class.java),
+                displayName = rs.getString("display_name"),
+            )
+        }
+
+    override fun readAccess(boardId: UUID): BoardAccess? {
+        val author =
+            jdbc
+                .query(
+                    "SELECT u.id, u.display_name FROM boards b JOIN users u ON u.id = b.author_id WHERE b.id = ?",
+                    { rs, _ ->
+                        UserRef(
+                            id = rs.getObject("id", UUID::class.java),
+                            displayName = rs.getString("display_name"),
+                        )
+                    },
+                    boardId,
+                ).firstOrNull() ?: return null
+        val invitees =
+            jdbc.query(
+                """
+                SELECT u.id, u.display_name
+                FROM board_access a JOIN users u ON u.id = a.user_id
+                WHERE a.board_id = ?
+                ORDER BY u.created_at, u.id
+                """.trimIndent(),
+                { rs, _ ->
+                    UserRef(
+                        id = rs.getObject("id", UUID::class.java),
+                        displayName = rs.getString("display_name"),
+                    )
+                },
+                boardId,
+            )
+        return BoardAccess(authorId = author.id, invitees = invitees)
+    }
+
+    // Повтор той же пары оставляет одну строку.
+    override fun invite(
+        boardId: UUID,
+        userId: UUID,
+    ) {
+        jdbc.update("INSERT INTO board_access (board_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", boardId, userId)
+    }
+
+    override fun uninvite(
+        boardId: UUID,
+        userId: UUID,
+    ) {
+        jdbc.update("DELETE FROM board_access WHERE board_id = ? AND user_id = ?", boardId, userId)
+    }
+
     // ----- Запись с блокировкой доски -----
 
     /** Транзакция записи: блокирует строку доски, растит ревизию, затем выполняет [block]. */
@@ -445,12 +544,13 @@ class JdbcBoardStore(
         val board =
             jdbc
                 .query(
-                    "SELECT id, name, revision FROM boards WHERE id = ?",
+                    "SELECT id, name, revision, author_id FROM boards WHERE id = ?",
                     { rs, _ ->
                         Board(
                             id = rs.getObject("id", UUID::class.java),
                             name = rs.getString("name"),
                             revision = rs.getInt("revision"),
+                            authorId = rs.getObject("author_id", UUID::class.java),
                             columns = emptyList(),
                         )
                     },

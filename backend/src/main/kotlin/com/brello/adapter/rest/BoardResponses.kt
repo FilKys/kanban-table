@@ -1,6 +1,7 @@
 package com.brello.adapter.rest
 
 import com.brello.domain.Board
+import com.brello.domain.BoardAccess
 import com.brello.domain.BoardSummary
 import com.brello.domain.Card
 import com.brello.domain.Column
@@ -13,6 +14,7 @@ data class BoardResponse(
     val id: UUID,
     val name: String,
     val revision: Int,
+    val authorId: UUID,
     val columns: List<ColumnResponse>,
 )
 
@@ -57,9 +59,27 @@ data class AttachLabelRequest(
     val labelId: UUID,
 )
 
+data class InviteRequest(
+    val userId: UUID,
+)
+
+data class UserResponse(
+    val id: UUID,
+    val displayName: String,
+)
+
+data class BoardAccessResponse(
+    val authorId: UUID,
+    val invitees: List<UserResponse>,
+)
+
 fun BoardSummary.toResponse() = BoardSummaryResponse(id, name, revision)
 
-fun Board.toResponse() = BoardResponse(id, name, revision, columns.map { it.toResponse() })
+fun Board.toResponse() = BoardResponse(id, name, revision, authorId, columns.map { it.toResponse() })
+
+fun BoardAccess.toResponse() = BoardAccessResponse(authorId, invitees.map { it.toResponse() })
+
+fun com.brello.domain.UserRef.toResponse() = UserResponse(id, displayName)
 
 fun Column.toResponse() = ColumnResponse(id, name, position, cards.map { it.toResponse() })
 

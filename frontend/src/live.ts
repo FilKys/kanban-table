@@ -9,11 +9,15 @@ export type LiveHandlers = {
   onDisconnect: () => void
   /** Соединение восстановлено: баннер отказа убирается. */
   onConnect: () => void
+  /** Сервер отказал в подписке (доступ отозван): канал закрывается без повторов. */
+  onDenied?: () => void
 }
 
 export type LiveConnection = { close: () => void }
 
 type SnapshotMessage = { type: 'snapshot'; revision: number; board: Board }
+
+type DeniedMessage = { type: 'denied' }
 
 function socketUrl(): string {
   const schema = window.location.protocol === 'https:' ? 'wss' : 'ws'
@@ -49,7 +53,15 @@ export function connectLive(boardId: string, handlers: LiveHandlers): LiveConnec
       handlers.onConnect()
     }
     socket.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as Partial<SnapshotMessage>
+      const message = JSON.parse(String(event.data)) as Partial<SnapshotMessage> & Partial<DeniedMessage>
+      if (message.type === 'denied') {
+        // Допуска больше нет: переподключение бессмысленно — закрываем канал окончательно.
+        closed = true
+        if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
+        socket?.close()
+        handlers.onDenied?.()
+        return
+      }
       if (message.type === 'snapshot' && message.board) {
         handlers.onSnapshot(message.board)
       }

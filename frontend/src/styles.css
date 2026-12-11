@@ -712,6 +712,36 @@ body {
   margin-top: 0;
 }
 
+/* ----- Плита «Доступ»: та же плита поверх доски, видна только автору ----- */
+
+.access-plate {
+  width: min(100%, 440px);
+}
+
+.access-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid rgba(25, 230, 255, 0.25);
+  border-radius: 8px;
+}
+
+.access-name {
+  font-family: var(--font-text);
+  font-size: 15px;
+}
+
 /* ----- Движение ----- */
 
 @media (prefers-reduced-motion: reduce) {

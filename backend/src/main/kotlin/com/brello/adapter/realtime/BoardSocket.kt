@@ -39,6 +39,9 @@ class BoardSocket(
     /** Подписчики доски; сессия может смотреть только одну доску — последнюю из watch. */
     private val subscribers = ConcurrentHashMap<UUID, MutableSet<WebSocketSession>>()
 
+    /** Пользователь сессии: из handshake-атрибутов, для отзыва допуска. */
+    private val sessionUsers = ConcurrentHashMap<WebSocketSession, UUID>()
+
     /** Лок на доску: watch-подписка+снимок и boardChanged не перемешиваются. */
     private val locks = ConcurrentHashMap<UUID, Any>()
 
@@ -68,16 +71,24 @@ class BoardSocket(
             runCatching { UUID.fromString(payload["boardId"]?.asText()) }.getOrNull() ?: return
         val requestedRevision =
             payload["revision"]?.takeIf { it.isNumber }?.asInt()
+        val userId = session.attributes["userId"] as? UUID ?: return
 
         val lock = locks.computeIfAbsent(boardId) { Any() }
         synchronized(lock) {
+            // Допуск решается до подписки: без доступа соединение не подписывается
+            // и ведёт себя как неизвестная доска (contracts/access.md).
+            val board =
+                runCatching { boardService.readBoard(boardId, NO_FILTER, userId) }.getOrNull()
+            if (board == null) {
+                deny(session)
+                return
+            }
+
             // Подписка до чтения снимка: запись, зафиксированная параллельно,
             // разошлётся после коммита и не потеряется между снимком и подпиской.
             subscribers.values.forEach { it.remove(session) }
             subscribers.computeIfAbsent(boardId) { ConcurrentHashMap.newKeySet() }.add(session)
-
-            val board =
-                runCatching { boardService.readBoard(boardId, NO_FILTER) }.getOrNull() ?: return
+            sessionUsers[session] = userId
 
             // revision 0 — клиент ещё ничего не показывает, снимок нужен всегда;
             // равная ненулевая ревизия — снимок не шлётся (contracts/realtime.md).
@@ -92,6 +103,24 @@ class BoardSocket(
         status: CloseStatus,
     ) {
         subscribers.values.forEach { it.remove(session) }
+        sessionUsers.remove(session)
+    }
+
+    /** Отзыв доступа: снимаем с доски сокеты отозванного пользователя и закрываем их. */
+    override fun accessRevoked(
+        boardId: UUID,
+        userId: UUID,
+    ) {
+        val lock = locks.computeIfAbsent(boardId) { Any() }
+        synchronized(lock) {
+            subscribers[boardId].orEmpty().forEach { session ->
+                if (sessionUsers[session] == userId) {
+                    subscribers[boardId]?.remove(session)
+                    sessionUsers.remove(session)
+                    runCatching { session.close(CloseStatus.NORMAL) }
+                }
+            }
+        }
     }
 
     override fun boardChanged(boardId: UUID) {
@@ -100,7 +129,10 @@ class BoardSocket(
             val current = subscribers[boardId].orEmpty().filter { it.isOpen }
             if (current.isEmpty()) return
             // Снимок читается в одной транзакции: ревизия и содержимое из одной ревизии.
-            val board = runCatching { boardService.readBoard(boardId, NO_FILTER) }.getOrNull() ?: return
+            // Чтение через первого живого подписчика — у него есть допуск по построению.
+            val reader = current.first()
+            val board =
+                runCatching { boardService.readBoard(boardId, NO_FILTER, sessionUsers[reader]!!) }.getOrNull() ?: return
             val message = snapshot(board)
             current.forEach { enqueue(it, message) }
         }
@@ -109,6 +141,16 @@ class BoardSocket(
     @PreDestroy
     fun shutdown() {
         sender.shutdown()
+    }
+
+    /** Отказ в подписке без допуска: клиент закрывает вид доски. */
+    private fun deny(session: WebSocketSession) {
+        subscribers.values.forEach { it.remove(session) }
+        sessionUsers.remove(session)
+        runCatching {
+            synchronized(session) { session.sendMessage(TextMessage("""{"type":"denied"}""")) }
+        }
+        runCatching { session.close(CloseStatus.NORMAL) }
     }
 
     /** Тот же JSON, что отдаёт GET /api/boards/{id} без фильтра. */

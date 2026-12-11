@@ -26,9 +26,16 @@ import {
   assigneeName,
   type AssigneeFilter,
   type Board,
+  type BoardAccess,
   type Card,
   type Column,
   type Label,
+  type SystemUser,
+  getAccess,
+  getMe,
+  getUsers,
+  inviteUser,
+  revokeAccess,
 } from './api'
 import { connectLive, type LiveConnection } from './live'
 import CardSheet from './CardSheet'
@@ -65,6 +72,11 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [dragKind, setDragKind] = useState<DragKind | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
+  const [meId, setMeId] = useState<string | null>(null)
+  const [access, setAccess] = useState<BoardAccess | null>(null)
+  const [users, setUsers] = useState<SystemUser[]>([])
+  const [accessOpen, setAccessOpen] = useState(false)
+  const [accessError, setAccessError] = useState<string | null>(null)
   const revisionRef = useRef(0)
 
   const applyBoard = useCallback((next: Board) => {
@@ -107,9 +119,84 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       },
       onConnect: () => setDisconnected(false),
       onDisconnect: () => setDisconnected(true),
+      // Доступ отозван сервером — открытый вид доски уходит к списку (US2).
+      onDenied: () => onClose(),
     })
     return () => live?.close()
   }, [boardId, applyBoard])
+
+  // Кто вошёл: без этого нельзя отличить автора доски от приглашённого.
+  // Сбой /api/me не ломает доску — просто кнопка «Доступ» не появится.
+  useEffect(() => {
+    let cancelled = false
+    getMe()
+      .then((me) => {
+        if (!cancelled) setMeId(me.id)
+      })
+      .catch(() => {
+        // остаёмся без идентификатора — управление допуском не показываем
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isAuthor = board !== null && meId !== null && board.authorId === meId
+
+  // Состав допуска нужен только автору: сервер отдаёт его лишь автору (403 остальным).
+  useEffect(() => {
+    if (!isAuthor) return
+    let cancelled = false
+    getAccess(boardId)
+      .then((next) => {
+        if (!cancelled) setAccess(next)
+      })
+      .catch(() => {
+        // состава нет — кнопка остаётся, плита покажет отказ при открытии
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthor, boardId])
+
+  async function reloadAccess() {
+    setAccessError(null)
+    try {
+      setAccess(await getAccess(boardId))
+    } catch (error) {
+      setAccessError(error instanceof Error ? error.message : 'Сервер недоступен')
+    }
+  }
+
+  async function openAccess() {
+    setAccessOpen(true)
+    setAccessError(null)
+    try {
+      setUsers(await getUsers())
+    } catch (error) {
+      setAccessError(error instanceof Error ? error.message : 'Сервер недоступен')
+    }
+  }
+
+  async function invite(user: SystemUser) {
+    setAccessError(null)
+    try {
+      await inviteUser(boardId, user.id)
+      await reloadAccess()
+    } catch (error) {
+      setAccessError(error instanceof Error ? error.message : 'Сервер недоступен')
+    }
+  }
+
+  async function revoke(user: SystemUser) {
+    setAccessError(null)
+    try {
+      await revokeAccess(boardId, user.id)
+      await reloadAccess()
+    } catch (error) {
+      setAccessError(error instanceof Error ? error.message : 'Сервер недоступен')
+    }
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -275,6 +362,11 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
         </button>
         <h2 className="section-title">{board.name}</h2>
         <span className="board-revision">ревизия {board.revision}</span>
+        {isAuthor && (
+          <button className="quiet-button" type="button" onClick={() => void openAccess()}>
+            Доступ
+          </button>
+        )}
       </div>
 
       {disconnected && (
@@ -366,6 +458,10 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
 
       {openCard !== null && (
         <CardSheet card={openCard} labels={labels} onClose={() => setOpenCardId(null)} onCard={patchCard} />
+      )}
+
+      {accessOpen && access !== null && (
+        <AccessPanel access={access} users={users} error={accessError} onInvite={invite} onRevoke={revoke} onClose={() => setAccessOpen(false)} />
       )}
     </section>
   )
@@ -577,6 +673,85 @@ function SortableCard({ card, shown, labels, dragKind, overId, onOpen, onDelete 
         </button>
       </li>
     </>
+  )
+}
+
+type AccessPanelProps = {
+  access: BoardAccess
+  users: SystemUser[]
+  error: string | null
+  onInvite: (user: SystemUser) => Promise<void>
+  onRevoke: (user: SystemUser) => Promise<void>
+  onClose: () => void
+}
+
+/** Плита «Доступ» поверх доски: приглашённые с «Забрать», остальные с «Пригласить». Пятого экрана нет. */
+function AccessPanel({ access, users, error, onInvite, onRevoke, onClose }: AccessPanelProps) {
+  const invitedIds = new Set(access.invitees.map((user) => user.id))
+  const others = users.filter((user) => user.id !== access.authorId && !invitedIds.has(user.id))
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <section
+        className="sheet-plate access-plate"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Доступ к доске"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h3 className="sheet-title">Доступ к доске</h3>
+
+        <p className="field-label">Приглашённые</p>
+        <ul className="access-list">
+          {access.invitees.map((user) => (
+            <li key={user.id} className="access-row">
+              <span className="access-name">{user.displayName}</span>
+              <button
+                className="quiet-button"
+                type="button"
+                aria-label={`Забрать доступ у ${user.displayName}`}
+                onClick={() => void onRevoke(user)}
+              >
+                Забрать
+              </button>
+            </li>
+          ))}
+          {access.invitees.length === 0 && <li className="empty-note">Никого не приглашено</li>}
+        </ul>
+
+        {others.length > 0 && (
+          <>
+            <p className="field-label">Кого можно пригласить</p>
+            <ul className="access-list">
+              {others.map((user) => (
+                <li key={user.id} className="access-row">
+                  <span className="access-name">{user.displayName}</span>
+                  <button
+                    className="quiet-button"
+                    type="button"
+                    aria-label={`Пригласить ${user.displayName}`}
+                    onClick={() => void onInvite(user)}
+                  >
+                    Пригласить
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {error && (
+          <p className="banner banner-error" role="status">
+            {error}
+          </p>
+        )}
+        <div className="sheet-actions">
+          <button className="quiet-button" type="button" onClick={onClose}>
+            Закрыть
+          </button>
+        </div>
+      </section>
+    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 package com.brello.adapter.rest
 
+import com.brello.adapter.persistence.BrelloUser
 import com.brello.application.AssigneePatch
 import com.brello.application.BoardFilter
 import com.brello.application.BoardService
@@ -7,6 +8,7 @@ import com.brello.application.ValidationException
 import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -26,7 +28,7 @@ class BoardController(
     // ----- Доски -----
 
     @GetMapping("/api/boards")
-    fun listBoards(): List<BoardSummaryResponse> = boardService.listBoards().map { it.toResponse() }
+    fun listBoards(): List<BoardSummaryResponse> = boardService.listBoards(currentUserId()).map { it.toResponse() }
 
     @PostMapping("/api/boards")
     fun createBoard(
@@ -34,19 +36,19 @@ class BoardController(
     ): ResponseEntity<BoardResponse> =
         ResponseEntity
             .status(HttpStatus.CREATED)
-            .body(boardService.createBoard(requiredText(body, "name")).toResponse())
+            .body(boardService.createBoard(requiredText(body, "name"), currentUserId()).toResponse())
 
     @PatchMapping("/api/boards/{boardId}")
     fun renameBoard(
         @PathVariable boardId: UUID,
         @RequestBody body: JsonNode,
-    ): BoardResponse = boardService.renameBoard(boardId, requiredText(body, "name")).toResponse()
+    ): BoardResponse = boardService.renameBoard(boardId, requiredText(body, "name"), currentUserId()).toResponse()
 
     @DeleteMapping("/api/boards/{boardId}")
     fun deleteBoard(
         @PathVariable boardId: UUID,
     ): ResponseEntity<Unit> {
-        boardService.deleteBoard(boardId)
+        boardService.deleteBoard(boardId, currentUserId())
         return ResponseEntity.noContent().build()
     }
 
@@ -62,7 +64,35 @@ class BoardController(
                 assigneeNone = assignee == "none",
                 labelIds = label,
             )
-        return boardService.readBoard(boardId, filter).toResponse()
+        return boardService.readBoard(boardId, filter, currentUserId()).toResponse()
+    }
+
+    // ----- Допуск -----
+
+    @GetMapping("/api/users")
+    fun listUsers(): List<UserResponse> = boardService.listUsers().map { it.toResponse() }
+
+    @GetMapping("/api/boards/{boardId}/access")
+    fun readAccess(
+        @PathVariable boardId: UUID,
+    ): BoardAccessResponse = boardService.readAccess(boardId, currentUserId()).toResponse()
+
+    @PostMapping("/api/boards/{boardId}/access")
+    fun invite(
+        @PathVariable boardId: UUID,
+        @RequestBody request: InviteRequest,
+    ): ResponseEntity<Unit> {
+        boardService.inviteUser(boardId, request.userId, currentUserId())
+        return ResponseEntity.noContent().build()
+    }
+
+    @DeleteMapping("/api/boards/{boardId}/access/{userId}")
+    fun revokeAccess(
+        @PathVariable boardId: UUID,
+        @PathVariable userId: UUID,
+    ): ResponseEntity<Unit> {
+        boardService.removeAccess(boardId, userId, currentUserId())
+        return ResponseEntity.noContent().build()
     }
 
     // ----- Колонки -----
@@ -74,25 +104,25 @@ class BoardController(
     ): ResponseEntity<BoardResponse> =
         ResponseEntity
             .status(HttpStatus.CREATED)
-            .body(boardService.createColumn(boardId, requiredText(body, "name")).toResponse())
+            .body(boardService.createColumn(boardId, requiredText(body, "name"), currentUserId()).toResponse())
 
     @PatchMapping("/api/columns/{columnId}")
     fun renameColumn(
         @PathVariable columnId: UUID,
         @RequestBody body: JsonNode,
-    ): BoardResponse = boardService.renameColumn(columnId, requiredText(body, "name")).toResponse()
+    ): BoardResponse = boardService.renameColumn(columnId, requiredText(body, "name"), currentUserId()).toResponse()
 
     @PostMapping("/api/columns/{columnId}/move")
     fun moveColumn(
         @PathVariable columnId: UUID,
         @RequestBody request: MoveColumnRequest,
-    ): BoardResponse = boardService.moveColumn(columnId, request.index).toResponse()
+    ): BoardResponse = boardService.moveColumn(columnId, request.index, currentUserId()).toResponse()
 
     @DeleteMapping("/api/columns/{columnId}")
     fun deleteColumn(
         @PathVariable columnId: UUID,
     ): ResponseEntity<Unit> {
-        boardService.deleteColumn(columnId)
+        boardService.deleteColumn(columnId, currentUserId())
         return ResponseEntity.noContent().build()
     }
 
@@ -111,6 +141,7 @@ class BoardController(
                         columnId,
                         requiredText(body, "title"),
                         optionalText(body, "description") ?: "",
+                        currentUserId(),
                     ).toResponse(),
             )
 
@@ -126,20 +157,20 @@ class BoardController(
         if (title == null && description == null && assignee is AssigneePatch.Keep) {
             throw ValidationException("Нужно хотя бы одно поле: title, description или assigneeId")
         }
-        return boardService.patchCard(cardId, title, description, assignee).toResponse()
+        return boardService.patchCard(cardId, title, description, assignee, currentUserId()).toResponse()
     }
 
     @PostMapping("/api/cards/{cardId}/move")
     fun moveCard(
         @PathVariable cardId: UUID,
         @RequestBody request: MoveCardRequest,
-    ): BoardResponse = boardService.moveCard(cardId, request.columnId, request.index).toResponse()
+    ): BoardResponse = boardService.moveCard(cardId, request.columnId, request.index, currentUserId()).toResponse()
 
     @DeleteMapping("/api/cards/{cardId}")
     fun deleteCard(
         @PathVariable cardId: UUID,
     ): ResponseEntity<Unit> {
-        boardService.deleteCard(cardId)
+        boardService.deleteCard(cardId, currentUserId())
         return ResponseEntity.noContent().build()
     }
 
@@ -148,7 +179,7 @@ class BoardController(
         @PathVariable cardId: UUID,
         @RequestBody request: AttachLabelRequest,
     ): ResponseEntity<Unit> {
-        boardService.attachLabel(cardId, request.labelId)
+        boardService.attachLabel(cardId, request.labelId, currentUserId())
         return ResponseEntity.noContent().build()
     }
 
@@ -157,7 +188,7 @@ class BoardController(
         @PathVariable cardId: UUID,
         @PathVariable labelId: UUID,
     ): ResponseEntity<Unit> {
-        boardService.detachLabel(cardId, labelId)
+        boardService.detachLabel(cardId, labelId, currentUserId())
         return ResponseEntity.noContent().build()
     }
 
@@ -183,6 +214,13 @@ class BoardController(
     }
 
     // ----- Вспомогательное -----
+
+    /** Текущий вошедший пользователь; principal обязан быть строкой users. */
+    private fun currentUserId(): UUID {
+        val principal = SecurityContextHolder.getContext().authentication?.principal
+        check(principal is BrelloUser) { "Principal is not a Brello user" }
+        return principal.id
+    }
 
     /** Обязательное строковое поле: отсутствующее или нестроковое — 400. */
     private fun requiredText(

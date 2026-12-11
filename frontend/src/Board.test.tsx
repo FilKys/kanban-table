@@ -25,6 +25,7 @@ function makeBoard(): Board {
     id: BOARD_ID,
     name: 'Доска',
     revision: 7,
+    authorId: 'author-1',
     columns: [
       {
         id: FIRST_COLUMN_ID,
