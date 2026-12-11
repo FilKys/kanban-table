@@ -67,6 +67,8 @@ GitHub Actions MUST run the linter and the tests.
 
 ZCode MUST implement in `.worktrees/<slice>/` on a branch `feat/<slice>`
 taken from `main`, and MUST open a pull request into `main`.
+A slice MUST NOT be reported done without the pull request URL.
+If `gh` is missing or GitHub rejects the request, ZCode MUST stop and say so.
 A commit on `main` MUST NOT be made by an agent.
 Review of a slice checks the diff against the spec, the build, and the
 tests. The reviewer MUST NOT patch the slice.
