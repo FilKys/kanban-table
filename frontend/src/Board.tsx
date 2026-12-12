@@ -444,7 +444,6 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
                 onDelete={deleteColumn}
                 onCreateCard={createCard}
                 onOpenCard={setOpenCardId}
-                onDeleteCard={deleteCard}
               />
             ))}
             <NewColumnForm onCreate={createColumn} />
@@ -457,7 +456,13 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       )}
 
       {openCard !== null && (
-        <CardSheet card={openCard} labels={labels} onClose={() => setOpenCardId(null)} onCard={patchCard} />
+        <CardSheet
+          card={openCard}
+          labels={labels}
+          onClose={() => setOpenCardId(null)}
+          onCard={patchCard}
+          onDeleteCard={deleteCard}
+        />
       )}
 
       {accessOpen && access !== null && (
@@ -477,7 +482,6 @@ type SortableColumnProps = {
   onDelete: (columnId: string) => Promise<void>
   onCreateCard: (columnId: string, title: string) => Promise<boolean>
   onOpenCard: (cardId: string) => void
-  onDeleteCard: (cardId: string) => Promise<void>
 }
 
 function SortableColumn(props: SortableColumnProps) {
@@ -584,7 +588,6 @@ function SortableColumn(props: SortableColumnProps) {
                 dragKind={dragKind}
                 overId={overId}
                 onOpen={() => props.onOpenCard(card.id)}
-                onDelete={() => void props.onDeleteCard(card.id)}
               />
             ))}
             {visibleCards.length === 0 && <li className="empty-note">Пусто</li>}
@@ -628,10 +631,9 @@ type SortableCardProps = {
   dragKind: DragKind | null
   overId: string | null
   onOpen: () => void
-  onDelete: () => void
 }
 
-function SortableCard({ card, shown, labels, dragKind, overId, onOpen, onDelete }: SortableCardProps) {
+function SortableCard({ card, shown, labels, dragKind, overId, onOpen }: SortableCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', cardId: card.id },
@@ -667,9 +669,6 @@ function SortableCard({ card, shown, labels, dragKind, overId, onOpen, onDelete 
         </button>
         <button ref={setActivatorNodeRef} className="drag-handle" type="button" aria-label={`Перенести карточку ${card.title}`} {...listeners}>
           ⠿
-        </button>
-        <button className="quiet-button" type="button" aria-label={`Удалить карточку ${card.title}`} onClick={onDelete}>
-          ×
         </button>
       </li>
     </>

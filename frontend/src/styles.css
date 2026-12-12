@@ -5,6 +5,7 @@
   --magenta: #ff2bd6;
   --green-saved: rgba(40, 220, 120, 0.9);
   --amber: #ffb020;
+  --red-danger: #ff4b3e;
   --panel: #0a0512;
   --font-text: 'Helvetica Neue', 'Inter', sans-serif;
   --font-title: 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', var(--font-text);
@@ -131,7 +132,7 @@ body {
   position: absolute;
   top: 0;
   display: block;
-  color: var(--cyan);
+  color: var(--red-danger);
   transform: translate3d(0, -24px, 0);
   animation: snowfall var(--dur, 10s) linear both;
   will-change: transform;
@@ -173,7 +174,7 @@ body {
   border: 1px solid rgba(25, 230, 255, 0.5);
   border-radius: 8px;
   background: rgba(6, 3, 12, 0.6);
-  color: var(--cyan);
+  color: var(--red-danger);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 16px;
@@ -351,7 +352,7 @@ body {
 }
 
 .field:focus {
-  border-color: var(--cyan);
+  border-color: var(--red-danger);
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.6),
     0 0 12px rgba(25, 230, 255, 0.35);
@@ -387,7 +388,7 @@ body {
   border: 1px solid var(--cyan);
   border-radius: 6px;
   background: transparent;
-  color: var(--cyan);
+  color: var(--red-danger);
   font-family: var(--font-mono);
   font-size: 14px;
   text-transform: uppercase;
@@ -410,7 +411,7 @@ body {
 
 .banner-ok {
   border: 1px solid var(--cyan);
-  color: var(--cyan);
+  color: var(--red-danger);
 }
 
 .loading-stripe {
@@ -536,7 +537,7 @@ body {
   border: 1px solid var(--cyan);
   border-radius: 6px;
   background: transparent;
-  color: var(--cyan);
+  color: var(--red-danger);
   font-family: var(--font-mono);
   font-size: 12px;
   text-transform: uppercase;
@@ -562,11 +563,17 @@ body {
   min-width: 0;
 }
 
+/* Шапка доски: название вровень с кнопками по центру высоты (FR-001/FR-002) */
 .board-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
   margin-bottom: 12px;
+}
+
+/* margin глобального .section-title в шапке доски не нужен — флекс-центрирование само раздаёт высоту */
+.board-head .section-title {
+  margin: 0;
 }
 
 .board-head .board-revision {
@@ -593,7 +600,7 @@ body {
 }
 
 .column.is-dragging {
-  border-color: var(--cyan);
+  border-color: var(--red-danger);
   box-shadow: 0 0 24px rgba(25, 230, 255, 0.45);
 }
 
@@ -622,7 +629,7 @@ body {
 .drag-handle {
   border: none;
   background: transparent;
-  color: var(--cyan);
+  color: var(--red-danger);
   font-size: 16px;
   cursor: grab;
   padding: 2px 6px;
@@ -649,7 +656,7 @@ body {
 }
 
 .card.is-dragging {
-  border-color: var(--cyan);
+  border-color: var(--red-danger);
   box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
 }
 
@@ -687,7 +694,7 @@ body {
 .card-assignee {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--cyan);
+  color: var(--red-danger);
 }
 
 /* Щель вставки — градиент циан/маджента */
@@ -862,6 +869,26 @@ body {
 
 .sheet-actions .primary-button {
   margin-top: 0;
+}
+
+/* Строка подтверждения удаления: вопрос и «Подтвердить»/«Отмена» на плите */
+.sheet-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sheet-confirm-question {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* «Удалить» на плите в покое — тихая циановая кнопка, при наведении краснеет (FR-006).
+   Красный цвет только у этой кнопки: остальные .quiet-button остаются циановыми. */
+.sheet-delete-button:hover {
+  border-color: var(--red-danger);
+  color: var(--red-danger);
 }
 
 /* ----- Плита «Доступ»: та же плита поверх доски, видна только автору ----- */

@@ -9,14 +9,17 @@ type CardSheetProps = {
   onClose: () => void
   /** Сервер вернул новую карточку — доска показывает то, что вернул сервер. */
   onCard: (card: Card) => void
+  /** Удаление с плиты: первый клик «Удалить» только спрашивает подтверждение. */
+  onDeleteCard: (cardId: string) => Promise<void>
 }
 
-function CardSheet({ card: initialCard, labels, onClose, onCard }: CardSheetProps) {
+function CardSheet({ card: initialCard, labels, onClose, onCard, onDeleteCard }: CardSheetProps) {
   const [card, setCard] = useState(initialCard)
   const [title, setTitle] = useState(initialCard.title)
   const [description, setDescription] = useState(initialCard.description)
   const [assigneeId, setAssigneeId] = useState<string | null>(initialCard.assigneeId)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   // Открытая плита держит фокус: закрытие — Escape.
   useEffect(() => {
@@ -137,14 +140,48 @@ function CardSheet({ card: initialCard, labels, onClose, onCard }: CardSheetProp
             {status.message}
           </p>
         )}
-        <div className="sheet-actions">
-          <button className="primary-button" type="button" disabled={status.kind === 'saving'} onClick={() => void save()}>
-            Сохранить
-          </button>
-          <button className="quiet-button" type="button" onClick={onClose}>
-            Закрыть
-          </button>
-        </div>
+        {/* Удаление только с плиты: первый клик показывает вопрос, DELETE уходит после «Подтвердить». */}
+        {confirmingDelete ? (
+          <div className="sheet-confirm">
+            <span className="sheet-confirm-question">Удалить карточку?</span>
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={status.kind === 'saving'}
+              onClick={() => {
+                setStatus({ kind: 'saving' })
+                setConfirmingDelete(false)
+                void onDeleteCard(card.id)
+                  .then(() => setStatus({ kind: 'idle' }))
+                  .catch((error: unknown) => {
+                    // Плита остаётся открытой, карточка на месте — показываем отказ.
+                    setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'Сервер недоступен' })
+                  })
+              }}
+            >
+              Подтвердить
+            </button>
+            <button className="quiet-button" type="button" onClick={() => setConfirmingDelete(false)}>
+              Отмена
+            </button>
+          </div>
+        ) : (
+          <div className="sheet-actions">
+            <button className="primary-button" type="button" disabled={status.kind === 'saving'} onClick={() => void save()}>
+              Сохранить
+            </button>
+            <button
+              className="quiet-button sheet-delete-button"
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Удалить
+            </button>
+            <button className="quiet-button" type="button" onClick={onClose}>
+              Закрыть
+            </button>
+          </div>
+        )}
         <p className="demo-hint">Исполнитель: {assigneeName(card.assigneeId) === '' ? 'никто' : assigneeName(card.assigneeId)}</p>
       </section>
     </div>
