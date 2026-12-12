@@ -62,6 +62,13 @@
       "status": "planned",
       "spec": "010",
       "slug": "board-card-ux"
+    },
+    {
+      "title": "Быстрая вспышка колонки и карточки",
+      "description": "Быстрая вспышка колонки и карточки",
+      "status": "planned",
+      "spec": "011",
+      "slug": "board-flash"
     }
   ]
 }
