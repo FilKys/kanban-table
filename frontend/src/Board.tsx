@@ -316,6 +316,8 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       applyBoard(next)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
+      // Пробрасываем дальше: плита карточки тоже должна показать отказ и остаться открытой.
+      throw error
     }
   }
 

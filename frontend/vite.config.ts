@@ -17,6 +17,8 @@ export default defineConfig({
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: ['src/**/*.browser.test.{ts,tsx}', '**/node_modules/**'],
           css: true,
+          // Матчеры toBeDisabled/toBeEnabled для jsdom-тестов — без зависимости jest-dom.
+          setupFiles: ['src/test-setup.ts'],
         },
       },
       {

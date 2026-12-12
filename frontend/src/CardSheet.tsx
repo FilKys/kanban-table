@@ -20,6 +20,8 @@ function CardSheet({ card: initialCard, labels, onClose, onCard, onDeleteCard }:
   const [assigneeId, setAssigneeId] = useState<string | null>(initialCard.assigneeId)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  // Карточка удалена: плита закрывается сама (доска под ней уберёт её и по своему состоянию).
+  const [deleted, setDeleted] = useState(false)
 
   // Открытая плита держит фокус: закрытие — Escape.
   useEffect(() => {
@@ -29,6 +31,9 @@ function CardSheet({ card: initialCard, labels, onClose, onCard, onDeleteCard }:
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // После успешного удаления плиты больше нет.
+  if (deleted) return null
 
   async function save() {
     setStatus({ kind: 'saving' })
@@ -150,9 +155,14 @@ function CardSheet({ card: initialCard, labels, onClose, onCard, onDeleteCard }:
               disabled={status.kind === 'saving'}
               onClick={() => {
                 setStatus({ kind: 'saving' })
-                setConfirmingDelete(false)
+                // Вопрос не прячем на всё окно DELETE: при отказе он остаётся, плита показывает отказ.
                 void onDeleteCard(card.id)
-                  .then(() => setStatus({ kind: 'idle' }))
+                  .then(() => {
+                    setStatus({ kind: 'idle' })
+                    // Успех — плита закрывается: и сама, и через доску (карточки на ней больше нет).
+                    setDeleted(true)
+                    onClose()
+                  })
                   .catch((error: unknown) => {
                     // Плита остаётся открытой, карточка на месте — показываем отказ.
                     setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'Сервер недоступен' })

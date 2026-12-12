@@ -3,7 +3,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BoardView from './Board'
-import { type Board } from './api'
+import CardSheet from './CardSheet'
+import { type Board, type Card } from './api'
 
 // Живой канал не нужен: тест без сети и сокетов.
 vi.mock('./live', () => ({ connectLive: () => ({ close: () => {} }) }))
@@ -74,6 +75,115 @@ async function openSheet(): Promise<HTMLElement> {
   const sheet = await screen.findByRole('dialog', { name: new RegExp(`Карточка ${CARD_TITLE}`) })
   return sheet
 }
+
+describe('Окно ожидания DELETE: вопрос живёт до ответа сервера', () => {
+  const sheetCard: Card = {
+    id: CARD_ID,
+    title: CARD_TITLE,
+    description: '',
+    position: 0,
+    assigneeId: null,
+    labelIds: [],
+  }
+
+  type Deferred = {
+    promise: Promise<void>
+    resolve: () => void
+    reject: (error: Error) => void
+  }
+
+  function deferred(): Deferred {
+    let resolve!: () => void
+    let reject!: (error: Error) => void
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  /** Плита на уровне CardSheet: onDeleteCard подменяем вручную, чтобы не зависеть
+   *  от deleteCard в Board.tsx (он глотает ошибку и не пробрасывает её в плиту). */
+  async function renderSheetWithDeferredDelete(): Promise<Deferred> {
+    const d = deferred()
+    const onDeleteCard = vi.fn(() => d.promise)
+    render(
+      <CardSheet
+        card={sheetCard}
+        labels={[]}
+        onClose={() => {}}
+        onCard={() => {}}
+        onDeleteCard={onDeleteCard}
+      />,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Подтвердить' }))
+    expect(onDeleteCard).toHaveBeenCalledWith(CARD_ID)
+    return d
+  }
+
+  it('пока DELETE не ответил: вопрос виден, «Подтвердить» выключен, повторного «Удалить» нет; ответ закрывает плиту', async () => {
+    const d = await renderSheetWithDeferredDelete()
+    const sheet = screen.getByRole('dialog')
+
+    // Пока запрос в полёте — вопрос подтверждения всё ещё на плите.
+    expect(
+      within(sheet).getByText('Удалить карточку?'),
+      'пока DELETE не ответил, вопрос «Удалить карточку?» должен оставаться виден',
+    ).not.toBeNull()
+    const confirm = within(sheet).getByRole('button', { name: 'Подтвердить' })
+    expect(
+      confirm,
+      'пока DELETE не ответил, «Подтвердить» должен быть выключен',
+    ).toBeDisabled()
+    expect(
+      within(sheet).queryByRole('button', { name: 'Удалить' }),
+      'пока DELETE не ответил, второго «Удалить» без вопроса быть не должно',
+    ).toBeNull()
+
+    // Ответ сервера — плита закрывается.
+    d.resolve()
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog'), 'после ответа сервера плита должна закрыться').toBeNull(),
+    )
+  })
+
+  it('пока DELETE не ответил, отказ сервера: плита и вопрос на месте, виден отказ, «Подтвердить» снова включен', async () => {
+    const d = await renderSheetWithDeferredDelete()
+    const sheet = screen.getByRole('dialog')
+
+    expect(
+      within(sheet).getByText('Удалить карточку?'),
+      'пока DELETE не ответил, вопрос «Удалить карточку?» должен оставаться виден',
+    ).not.toBeNull()
+
+    // Отказ сервера: плита и вопрос остаются, виден отказ, «Подтвердить» снова активен.
+    d.reject(new Error(FAILURE_MESSAGE))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('dialog'),
+        'после отказа плита должна остаться открытой',
+      ).not.toBeNull(),
+    )
+    expect(
+      screen.getByText('Удалить карточку?'),
+      'после отказа вопрос «Удалить карточку?» должен остаться виден',
+    ).not.toBeNull()
+
+    const statuses = await screen.findAllByRole('status')
+    expect(
+      statuses.some((el) => el.textContent?.includes(FAILURE_MESSAGE)),
+      `после отказа должен быть виден баннер с текстом «${FAILURE_MESSAGE}»`,
+    ).toBe(true)
+
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Подтвердить' })
+    expect(
+      confirm,
+      'после отказа «Подтвердить» должен снова стать активным для повторного удаления',
+    ).toBeEnabled()
+  })
+})
 
 describe('FR-004: в колонке у карточки нет действия удаления', () => {
   it('на карточке в колонке нет кнопки «Удалить карточку», открытие и перенос на месте', async () => {

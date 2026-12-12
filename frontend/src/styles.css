@@ -132,7 +132,7 @@ body {
   position: absolute;
   top: 0;
   display: block;
-  color: var(--red-danger);
+  color: var(--cyan);
   transform: translate3d(0, -24px, 0);
   animation: snowfall var(--dur, 10s) linear both;
   will-change: transform;
@@ -174,7 +174,7 @@ body {
   border: 1px solid rgba(25, 230, 255, 0.5);
   border-radius: 8px;
   background: rgba(6, 3, 12, 0.6);
-  color: var(--red-danger);
+  color: var(--cyan);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 16px;
@@ -352,7 +352,7 @@ body {
 }
 
 .field:focus {
-  border-color: var(--red-danger);
+  border-color: var(--cyan);
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.6),
     0 0 12px rgba(25, 230, 255, 0.35);
@@ -388,7 +388,7 @@ body {
   border: 1px solid var(--cyan);
   border-radius: 6px;
   background: transparent;
-  color: var(--red-danger);
+  color: var(--cyan);
   font-family: var(--font-mono);
   font-size: 14px;
   text-transform: uppercase;
@@ -411,7 +411,7 @@ body {
 
 .banner-ok {
   border: 1px solid var(--cyan);
-  color: var(--red-danger);
+  color: var(--cyan);
 }
 
 .loading-stripe {
@@ -537,7 +537,7 @@ body {
   border: 1px solid var(--cyan);
   border-radius: 6px;
   background: transparent;
-  color: var(--red-danger);
+  color: var(--cyan);
   font-family: var(--font-mono);
   font-size: 12px;
   text-transform: uppercase;
@@ -600,7 +600,7 @@ body {
 }
 
 .column.is-dragging {
-  border-color: var(--red-danger);
+  border-color: var(--cyan);
   box-shadow: 0 0 24px rgba(25, 230, 255, 0.45);
 }
 
@@ -629,7 +629,7 @@ body {
 .drag-handle {
   border: none;
   background: transparent;
-  color: var(--red-danger);
+  color: var(--cyan);
   font-size: 16px;
   cursor: grab;
   padding: 2px 6px;
@@ -656,7 +656,7 @@ body {
 }
 
 .card.is-dragging {
-  border-color: var(--red-danger);
+  border-color: var(--cyan);
   box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
 }
 
@@ -694,7 +694,7 @@ body {
 .card-assignee {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--red-danger);
+  color: var(--cyan);
 }
 
 /* Щель вставки — градиент циан/маджента */

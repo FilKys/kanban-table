@@ -89,8 +89,17 @@ function rgbOf(value: string): [number, number, number] {
   return [Number(match[1]), Number(match[2]), Number(match[3])]
 }
 
+/** Тихий циан тихой кнопки (--cyan #19e6ff) и красный отказа (--red-danger #ff4b3e). */
+function sameRgb(value: string, rgb: [number, number, number]): boolean {
+  const [r, g, b] = rgbOf(value)
+  return r === rgb[0] && g === rgb[1] && b === rgb[2]
+}
+
+const CYAN: [number, number, number] = [25, 230, 255]
+const RED_DANGER: [number, number, number] = [255, 75, 62]
+
 describe('FR-006: «Удалить» на плите краснеет при наведении', () => {
-  test('наведение на «Удалить» делает рамку и текст красными, до наведения кнопка тихая', async () => {
+  test('покой «Удалить» — тихий циан (не #ff4b3e), наведение — красный, уход указателя — снова циан', async () => {
     mockSession()
 
     await page.viewport(900, 700)
@@ -109,9 +118,25 @@ describe('FR-006: «Удалить» на плите краснеет при н�
     expect(deleteButton, 'на плите карточки должна быть кнопка «Удалить»').toBeDefined()
     const button = deleteButton as HTMLElement
 
-    // Покой: цвет до наведения фиксируем как базу тихой кнопки.
+    // Покой ДО наведения: тихий циан тихой кнопки, не красный #ff4b3e.
     const restBorder = getComputedStyle(button).borderColor
     const restColor = getComputedStyle(button).color
+    expect(
+      sameRgb(restBorder, CYAN),
+      `рамка «Удалить» в покое должна быть тихим цианом rgb(${CYAN.join(', ')}), получено ${restBorder}`,
+    ).toBe(true)
+    expect(
+      sameRgb(restColor, CYAN),
+      `текст «Удалить» в покое должен быть тихим цианом rgb(${CYAN.join(', ')}), получено ${restColor}`,
+    ).toBe(true)
+    expect(
+      sameRgb(restBorder, RED_DANGER),
+      `рамка «Удалить» в покое не должна быть красной #ff4b3e, получено ${restBorder}`,
+    ).toBe(false)
+    expect(
+      sameRgb(restColor, RED_DANGER),
+      `текст «Удалить» в покое не должен быть красным #ff4b3e, получено ${restColor}`,
+    ).toBe(false)
 
     await userEvent.hover(button)
 
@@ -140,9 +165,15 @@ describe('FR-006: «Удалить» на плите краснеет при н�
     const backdrop = document.querySelector('.sheet-backdrop')
     expect(backdrop, 'плита должна лежать на подложке .sheet-backdrop').not.toBeNull()
     await userEvent.hover(backdrop as HTMLElement)
+    const afterBorder = getComputedStyle(button).borderColor
+    const afterColor = getComputedStyle(button).color
     expect(
-      getComputedStyle(button).borderColor,
-      'после ухода указателя рамка «Удалить» должна вернуться к тихому виду',
-    ).toBe(restBorder)
+      sameRgb(afterBorder, CYAN),
+      `после ухода указателя рамка «Удалить» должна вернуться к циану rgb(${CYAN.join(', ')}), получено ${afterBorder}`,
+    ).toBe(true)
+    expect(
+      sameRgb(afterColor, CYAN),
+      `после ухода указателя текст «Удалить» должен вернуться к циану rgb(${CYAN.join(', ')}), получено ${afterColor}`,
+    ).toBe(true)
   })
 })
