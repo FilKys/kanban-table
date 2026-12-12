@@ -606,14 +606,14 @@ body {
   box-shadow:
     0 0 24px rgba(25, 230, 255, 0.45),
     0 0 36px rgba(255, 43, 214, 0.2);
-  /* Свечение поднятой колонки доезжает за 150ms — тот же FLASH_MS из board-flash.ts */
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  /* Свечение поднятой колонки доезжает за 600ms — тот же FLASH_MS из board-flash.ts */
+  transition: border-color 600ms ease, box-shadow 600ms ease;
 }
 
-/* Вспышка посадки: свечение цианом гаснет к спокойной кромке за 150ms, без пульса.
+/* Вспышка посадки: свечение цианом гаснет к спокойной кромке за 600ms, без пульса.
    Конечный кадр равен спокойному виду колонки, fill-mode не держит состояние после конца */
 .column.is-landed {
-  animation: land-flash-column 150ms ease-out backwards;
+  animation: land-flash-column 600ms ease-out backwards;
 }
 
 .column-head {
@@ -673,12 +673,12 @@ body {
   box-shadow:
     0 0 20px rgba(25, 230, 255, 0.5),
     0 0 32px rgba(255, 43, 214, 0.2);
-  /* Свечение поднятой карточки доезжает за 150ms — тот же FLASH_MS из board-flash.ts */
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  /* Свечение поднятой карточки доезжает за 600ms — тот же FLASH_MS из board-flash.ts */
+  transition: border-color 600ms ease, box-shadow 600ms ease;
 }
 
 .card.is-landed {
-  animation: land-flash-card 150ms ease-out backwards;
+  animation: land-flash-card 600ms ease-out backwards;
 }
 
 /* Конечный кадр каждой вспышки равен спокойному виду своего элемента:
@@ -710,13 +710,13 @@ body {
   }
 }
 
-/* Вспышка появления: свечение цианом гаснет к спокойной кромке за 150ms (FLASH_MS), без пульса */
+/* Вспышка появления: свечение цианом гаснет к спокойной кромке за 600ms (FLASH_MS), без пульса */
 .column.is-born {
-  animation: born-flash-column 150ms ease-out backwards;
+  animation: born-flash-column 600ms ease-out backwards;
 }
 
 .card.is-born {
-  animation: born-flash-card 150ms ease-out backwards;
+  animation: born-flash-card 600ms ease-out backwards;
 }
 
 @keyframes born-flash-column {
@@ -741,14 +741,14 @@ body {
   }
 }
 
-/* Вспышка удаления: рамка сразу маджента, цвет встаёт без плавного перехода 150ms;
+/* Вспышка удаления: рамка сразу маджента, цвет встаёт без плавного перехода 600ms;
    сколько элемент остаётся на экране, решает FLASH_MS в коде, не CSS (FR-007).
    Снятие класса мгновенно возвращает спокойную кромку: у базового вида
    нет transition border-color — он только у .is-dragging (FR-009) */
 .column.is-leaving,
 .card.is-leaving {
   border-color: var(--magenta);
-  transition: box-shadow 150ms ease;
+  transition: box-shadow 600ms ease;
 }
 
 .card-open {

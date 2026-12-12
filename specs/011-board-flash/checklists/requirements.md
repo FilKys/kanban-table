@@ -31,4 +31,4 @@
 
 ## Notes
 
-- All items pass. Длительность 150 мс — видимый срок жеста, не имя технологии. Классам и файлам в спеке места нет. Plan proceeds without clarify.
+- All items pass. Длительность 600 мс — видимый срок жеста, не имя технологии. Классам и файлам в спеке места нет. Plan proceeds without clarify.

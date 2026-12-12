@@ -137,7 +137,7 @@ function hasWeakMagenta(colors: Rgba[]): boolean {
 }
 
 /**
- * FR-001: ждём окончания перехода рамки (150ms) и проверяем computed-значения:
+ * FR-001: ждём окончания перехода рамки (600ms) и проверяем computed-значения:
  * border-color — циан, box-shadow содержит слабый слой мадженты.
  */
 async function expectFlashGlow(el: HTMLElement, what: string): Promise<void> {
@@ -233,7 +233,7 @@ function reordered<T>(items: T[], from: number, to: number): T[] {
 }
 
 /**
- * is-landed живёт только FLASH_MS (150ms) — ждём с частым опросом, чтобы не
+ * is-landed живёт только FLASH_MS (600ms) — ждём с частым опросом, чтобы не
  * перескочить окно пометки.
  */
 async function waitForLanded(selector: string): Promise<HTMLElement> {
@@ -394,12 +394,12 @@ describe('T002: перенос колонки за ручку не двигае�
       `ширина ряда во время наведения должна вырасти не больше чем на щель с отступом (щель ${gapRect.width.toFixed(1)}px), выросла на ${rowGrowth}px`,
     ).toBeLessThanOrEqual(gapRect.width + 18)
 
-    // Поднятая колонка: рамка вспыхивает за 150ms — computed transition-duration.
+    // Поднятая колонка: рамка вспыхивает за 600ms — computed transition-duration.
     const duration = getComputedStyle(lifted).transitionDuration
     expect(
       durationMs(duration),
-      `у поднятой колонки рамка должна вспыхивать за 150ms (transition-duration), получено "${duration}"`,
-    ).toBe(150)
+      `у поднятой колонки рамка должна вспыхивать за 600ms (transition-duration), получено "${duration}"`,
+    ).toBe(600)
 
     // FR-001: свечение цианом со слабой маджентой у поднятой колонки.
     await expectFlashGlow(lifted, 'поднятой колонки')
@@ -544,8 +544,8 @@ describe('T007: удаление колонки — пока DELETE не отв�
   })
 })
 
-describe('T002: перенос карточки за ручку — соседняя карточка на месте, рамка за 150ms', () => {
-  test('FR-002: захват карточки 0 за ручку: карточка 1 на месте сразу и во время наведения, щель не раздвигает соседей, transition-duration 150ms', async () => {
+describe('T002: перенос карточки за ручку — соседняя карточка на месте, рамка за 600ms', () => {
+  test('FR-002: захват карточки 0 за ручку: карточка 1 на месте сразу и во время наведения, щель не раздвигает соседей, transition-duration 600ms', async () => {
     mockBoard(columnsWithCards(2, 2))
     await openBoard()
 
@@ -597,8 +597,8 @@ describe('T002: перенос карточки за ручку — соседн
     const duration = getComputedStyle(liftedCard).transitionDuration
     expect(
       durationMs(duration),
-      `у поднятой карточки рамка должна вспыхивать за 150ms (transition-duration), получено "${duration}"`,
-    ).toBe(150)
+      `у поднятой карточки рамка должна вспыхивать за 600ms (transition-duration), получено "${duration}"`,
+    ).toBe(600)
 
     // FR-001: свечение цианом со слабой маджентой у поднятой карточки.
     await expectFlashGlow(liftedCard, 'поднятой карточки')
@@ -768,7 +768,7 @@ describe('FR004: перенос без смены порядка — помет�
     await grabAndPull(cardHandles[0]!)
     await waitFor('.card.is-dragging')
     await hoverOver(below)
-    // Вспышка живёт FLASH_MS=150ms — точечный querySelector и опрос могли бы её
+    // Вспышка живёт FLASH_MS=600ms — точечный querySelector и опрос могли бы её
     // пропустить, поэтому ЛЮБОЕ появление класса ловит MutationObserver.
     const flash = startFlashObserver()
     const { x, y } = centerOf(below)
@@ -1043,7 +1043,7 @@ describe('FR005 (US2): появление новой колонки — вспы
       expect(mockedSendJson).toHaveBeenCalledWith('POST', '/api/boards/b-1/columns', { name: 'В работе' })
     })
 
-    // Окно вспышки FLASH_MS=150ms — опрашиваем часто, чтобы не перескочить is-born.
+    // Окно вспышки FLASH_MS=600ms — опрашиваем часто, чтобы не перескочить is-born.
     const born = await waitForFast('.column.is-born', FLASH_MS * 3)
     expect(
       born.querySelector('.column-title')?.textContent,
@@ -1076,8 +1076,8 @@ describe('FR005 (US2): появление новой колонки — вспы
     ).toBe('born-flash-column')
     expect(
       durationMs(during.animationDuration),
-      `анимация появления должна длиться 150ms (FLASH_MS), получено animation-duration "${during.animationDuration}"`,
-    ).toBe(150)
+      `анимация появления должна длиться 600ms (FLASH_MS), получено animation-duration "${during.animationDuration}"`,
+    ).toBe(600)
 
     // Через FLASH_MS пометка снята — на том же DOM-узле (ключ col-new не менялся).
     await expectLandedRemoved('.column.is-born', 'новой колонке')

@@ -1,2 +1,2 @@
 // Одна длительность вспышки рамки колонки и карточки.
-export const FLASH_MS = 150
+export const FLASH_MS = 600

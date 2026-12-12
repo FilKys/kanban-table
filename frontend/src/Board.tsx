@@ -78,6 +78,8 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [bornIds, setBornIds] = useState<ReadonlySet<string>>(new Set())
   const bornTimerRef = useRef<number | null>(null)
   const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(new Set())
+  // Копии удаляемых элементов только для показа (не серверное состояние): живут, пока id в leavingIds.
+  const [ghosts, setGhosts] = useState<ReadonlyMap<string, Ghost>>(new Map())
   // Таймер применения снимка у каждого удаляемого элемента свой (FR-007). confirmed —
   // снимок уже подтверждён ответом и ждёт применения: отказ другого запроса его не отменяет.
   const leavingTimersRef = useRef<Map<string, { timer: number; confirmed: boolean }>>(new Map())
@@ -133,8 +135,12 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
 
   // Вспышка удаления: класс is-leaving на момент решения, при reduced-motion не ставим (FR-011).
   // Класс и таймер применения — только у этого элемента, чужие удаления не трогаем (FR-007).
+  // Копия удаляемого элемента нужна только для показа: живой канал может убрать его из доски
+  // раньше FLASH_MS. В boardRef копию не кладём — там остаётся снимок сервера.
   function flashLeaving(id: string) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const ghost = board === null ? null : makeGhost(board, id)
+    if (ghost !== null) setGhosts((current) => new Map(current).set(id, ghost))
     setLeavingIds((current) => new Set(current).add(id))
   }
 
@@ -153,6 +159,12 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       next.delete(id)
       return next
     })
+    setGhosts((current) => {
+      if (!current.has(id)) return current
+      const next = new Map(current)
+      next.delete(id)
+      return next
+    })
   }
 
   // Снимок после удаления: при reduced-motion или устаревшей ревизии — сразу, иначе
@@ -166,7 +178,9 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       if (next.revision <= revisionRef.current) return
       applyBoard(next)
     }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || next.revision <= revisionRef.current) {
+    // Устаревший снимок не применится (applyNow перепроверит), но копию удалённого держим
+    // до конца окна: живой канал мог убрать элемент с доски раньше FLASH_MS.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       applyNow()
       return
     }
@@ -471,7 +485,8 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   }
 
   const openCard = findCard(board, openCardId)
-  const shownColumns = board.columns.map((column) => ({
+  const displayColumns = withGhosts(board.columns, ghosts, leavingIds)
+  const shownColumns = displayColumns.map((column) => ({
     column,
     visible: column.cards.filter((card) => matchesCard(card, filter)),
   }))
@@ -561,9 +576,9 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
         onDragEnd={onDragEnd}
         onDragCancel={() => { setDragKind(null); setOverId(null) }}
       >
-        <SortableContext items={board.columns.map((column) => column.id)} strategy={horizontalListSortingStrategy}>
+        <SortableContext items={displayColumns.map((column) => column.id)} strategy={horizontalListSortingStrategy}>
           <div className="columns-row">
-            {board.columns.map((entry) => (
+            {displayColumns.map((entry) => (
               <SortableColumn
                 key={entry.id}
                 column={entry}
@@ -933,6 +948,56 @@ function matchesCard(card: Card, filter: Filter): boolean {
 function assigneeLabel(assigneeId: string | null): string {
   const name = assigneeName(assigneeId)
   return name === '' ? '' : name
+}
+
+/** Копия удаляемого элемента для показа: колонка целиком с карточками либо карточка с колонкой и индексом. */
+type Ghost =
+  | { kind: 'column'; column: Column; index: number }
+  | { kind: 'card'; card: Card; columnId: string; index: number }
+
+function ghostId(ghost: Ghost): string {
+  return ghost.kind === 'column' ? ghost.column.id : ghost.card.id
+}
+
+function makeGhost(board: Board, id: string): Ghost | null {
+  const columnIndex = board.columns.findIndex((column) => column.id === id)
+  if (columnIndex >= 0) return { kind: 'column', column: board.columns[columnIndex], index: columnIndex }
+  for (const column of board.columns) {
+    const index = column.cards.findIndex((card) => card.id === id)
+    if (index >= 0) return { kind: 'card', card: column.cards[index], columnId: column.id, index }
+  }
+  return null
+}
+
+/**
+ * Колонки для показа: снимок сервера плюс копии удаляемых элементов, которых в снимке уже нет.
+ * Если id ещё в снимке, рисуется версия снимка (переименование побеждает), дубля нет.
+ */
+function withGhosts(columns: Column[], ghosts: ReadonlyMap<string, Ghost>, leavingIds: ReadonlySet<string>): Column[] {
+  if (ghosts.size === 0) return columns
+  const present = new Set<string>()
+  for (const column of columns) {
+    present.add(column.id)
+    for (const card of column.cards) present.add(card.id)
+  }
+  const active = [...ghosts.values()]
+    .filter((ghost) => leavingIds.has(ghostId(ghost)) && !present.has(ghostId(ghost)))
+    .sort((a, b) => a.index - b.index)
+  if (active.length === 0) return columns
+
+  const result = columns.map((column) => {
+    const mine = active.filter((ghost) => ghost.kind === 'card' && ghost.columnId === column.id)
+    if (mine.length === 0) return column
+    const cards = [...column.cards]
+    for (const ghost of mine) {
+      if (ghost.kind === 'card') cards.splice(Math.min(ghost.index, cards.length), 0, ghost.card)
+    }
+    return { ...column, cards }
+  })
+  for (const ghost of active) {
+    if (ghost.kind === 'column') result.splice(Math.min(ghost.index, result.length), 0, ghost.column)
+  }
+  return result
 }
 
 function findCard(board: Board, cardId: string | null): Card | null {
