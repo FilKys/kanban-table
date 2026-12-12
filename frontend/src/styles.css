@@ -5,6 +5,7 @@
   --magenta: #ff2bd6;
   --green-saved: rgba(40, 220, 120, 0.9);
   --amber: #ffb020;
+  --red-danger: #ff4b3e;
   --panel: #0a0512;
   --font-text: 'Helvetica Neue', 'Inter', sans-serif;
   --font-title: 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', var(--font-text);
@@ -562,11 +563,17 @@ body {
   min-width: 0;
 }
 
+/* Шапка доски: название вровень с кнопками по центру высоты (FR-001/FR-002) */
 .board-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
   margin-bottom: 12px;
+}
+
+/* margin глобального .section-title в шапке доски не нужен — флекс-центрирование само раздаёт высоту */
+.board-head .section-title {
+  margin: 0;
 }
 
 .board-head .board-revision {
@@ -862,6 +869,26 @@ body {
 
 .sheet-actions .primary-button {
   margin-top: 0;
+}
+
+/* Строка подтверждения удаления: вопрос и «Подтвердить»/«Отмена» на плите */
+.sheet-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sheet-confirm-question {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* «Удалить» на плите в покое — тихая циановая кнопка, при наведении краснеет (FR-006).
+   Красный цвет только у этой кнопки: остальные .quiet-button остаются циановыми. */
+.sheet-delete-button:hover {
+  border-color: var(--red-danger);
+  color: var(--red-danger);
 }
 
 /* ----- Плита «Доступ»: та же плита поверх доски, видна только автору ----- */
