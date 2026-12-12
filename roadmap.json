@@ -55,6 +55,13 @@
       "status": "planned",
       "spec": "009",
       "slug": "ui-polish"
+    },
+    {
+      "title": "Шапка доски и удаление карточки с плиты",
+      "description": "Шапка доски и удаление карточки с плиты",
+      "status": "planned",
+      "spec": "010",
+      "slug": "board-card-ux"
     }
   ]
 }
