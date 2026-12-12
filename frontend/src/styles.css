@@ -597,11 +597,23 @@ body {
   border: 1px solid rgba(25, 230, 255, 0.4);
   background: rgba(10, 5, 18, 0.85);
   box-shadow: inset 0 1px 0 rgba(233, 230, 242, 0.08);
+  /* У спокойной колонки нет transition: вспышка без хвоста после снятия
+     is-landed/is-born, маджента is-leaving уходит мгновенно (FR-009) */
 }
 
 .column.is-dragging {
   border-color: var(--cyan);
-  box-shadow: 0 0 24px rgba(25, 230, 255, 0.45);
+  box-shadow:
+    0 0 24px rgba(25, 230, 255, 0.45),
+    0 0 36px rgba(255, 43, 214, 0.2);
+  /* Свечение поднятой колонки доезжает за 150ms — тот же FLASH_MS из board-flash.ts */
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Вспышка посадки: свечение цианом гаснет к спокойной кромке за 150ms, без пульса.
+   Конечный кадр равен спокойному виду колонки, fill-mode не держит состояние после конца */
+.column.is-landed {
+  animation: land-flash-column 150ms ease-out backwards;
 }
 
 .column-head {
@@ -653,11 +665,90 @@ body {
   border-radius: 8px;
   border: 1px solid rgba(25, 230, 255, 0.25);
   background: rgba(5, 2, 10, 0.85);
+  /* У спокойной карточки нет transition — см. .column (FR-009) */
 }
 
 .card.is-dragging {
   border-color: var(--cyan);
-  box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
+  box-shadow:
+    0 0 20px rgba(25, 230, 255, 0.5),
+    0 0 32px rgba(255, 43, 214, 0.2);
+  /* Свечение поднятой карточки доезжает за 150ms — тот же FLASH_MS из board-flash.ts */
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.card.is-landed {
+  animation: land-flash-card 150ms ease-out backwards;
+}
+
+/* Конечный кадр каждой вспышки равен спокойному виду своего элемента:
+   у .column кромка rgba(25,230,255,0.4) + только inset-тень,
+   у .card — rgba(25,230,255,0.25) без тени. После снятия класса доезжать нечему. */
+@keyframes land-flash-column {
+  from {
+    border-color: var(--cyan);
+    box-shadow:
+      0 0 24px rgba(25, 230, 255, 0.5),
+      0 0 36px rgba(255, 43, 214, 0.2);
+  }
+  to {
+    border-color: rgba(25, 230, 255, 0.4);
+    box-shadow: inset 0 1px 0 rgba(233, 230, 242, 0.08);
+  }
+}
+
+@keyframes land-flash-card {
+  from {
+    border-color: var(--cyan);
+    box-shadow:
+      0 0 24px rgba(25, 230, 255, 0.5),
+      0 0 36px rgba(255, 43, 214, 0.2);
+  }
+  to {
+    border-color: rgba(25, 230, 255, 0.25);
+    box-shadow: none;
+  }
+}
+
+/* Вспышка появления: свечение цианом гаснет к спокойной кромке за 150ms (FLASH_MS), без пульса */
+.column.is-born {
+  animation: born-flash-column 150ms ease-out backwards;
+}
+
+.card.is-born {
+  animation: born-flash-card 150ms ease-out backwards;
+}
+
+@keyframes born-flash-column {
+  from {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
+  }
+  to {
+    border-color: rgba(25, 230, 255, 0.4);
+    box-shadow: inset 0 1px 0 rgba(233, 230, 242, 0.08);
+  }
+}
+
+@keyframes born-flash-card {
+  from {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px rgba(25, 230, 255, 0.5);
+  }
+  to {
+    border-color: rgba(25, 230, 255, 0.25);
+    box-shadow: none;
+  }
+}
+
+/* Вспышка удаления: рамка сразу маджента, цвет встаёт без плавного перехода 150ms;
+   сколько элемент остаётся на экране, решает FLASH_MS в коде, не CSS (FR-007).
+   Снятие класса мгновенно возвращает спокойную кромку: у базового вида
+   нет transition border-color — он только у .is-dragging (FR-009) */
+.column.is-leaving,
+.card.is-leaving {
+  border-color: var(--magenta);
+  transition: box-shadow 150ms ease;
 }
 
 .card-open {
@@ -951,5 +1042,28 @@ body {
   .column {
     transition: none;
     transform: none;
+  }
+
+  /* transition живёт у .is-dragging (специфичнее) — гасим его отдельно,
+     чтобы свечение поднятого вставало сразу */
+  .column.is-dragging,
+  .card.is-dragging {
+    transition: none;
+  }
+
+  .card.is-landed,
+  .column.is-landed {
+    animation: none;
+  }
+
+  .card.is-born,
+  .column.is-born {
+    animation: none;
+  }
+
+  .card.is-leaving,
+  .column.is-leaving {
+    animation: none;
+    transition: none;
   }
 }

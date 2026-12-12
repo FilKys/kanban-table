@@ -38,6 +38,7 @@ import {
   revokeAccess,
 } from './api'
 import { connectLive, type LiveConnection } from './live'
+import { FLASH_MS } from './board-flash'
 import CardSheet from './CardSheet'
 
 type Status = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready' }
@@ -72,6 +73,14 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [dragKind, setDragKind] = useState<DragKind | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
+  const [landedId, setLandedId] = useState<string | null>(null)
+  const landedTimerRef = useRef<number | null>(null)
+  const [bornIds, setBornIds] = useState<ReadonlySet<string>>(new Set())
+  const bornTimerRef = useRef<number | null>(null)
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(new Set())
+  // Таймер применения снимка у каждого удаляемого элемента свой (FR-007). confirmed —
+  // снимок уже подтверждён ответом и ждёт применения: отказ другого запроса его не отменяет.
+  const leavingTimersRef = useRef<Map<string, { timer: number; confirmed: boolean }>>(new Map())
   const [meId, setMeId] = useState<string | null>(null)
   const [access, setAccess] = useState<BoardAccess | null>(null)
   const [users, setUsers] = useState<SystemUser[]>([])
@@ -79,10 +88,100 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [accessError, setAccessError] = useState<string | null>(null)
   const revisionRef = useRef(0)
 
+  const boardRef = useRef<Board | null>(null)
+
   const applyBoard = useCallback((next: Board) => {
     revisionRef.current = next.revision
+    boardRef.current = next
     setBoard(next)
   }, [])
+
+  // Вспышка посадки: класс is-landed на FLASH_MS, таймер чистим при размонтировании
+  // и при повторной посадке. При reduced-motion класс не ставим вовсе (FR-011).
+  useEffect(
+    () => () => {
+      if (landedTimerRef.current !== null) window.clearTimeout(landedTimerRef.current)
+      if (bornTimerRef.current !== null) window.clearTimeout(bornTimerRef.current)
+      for (const { timer } of leavingTimersRef.current.values()) window.clearTimeout(timer)
+      leavingTimersRef.current.clear()
+    },
+    [],
+  )
+
+  // Вспышка появления: класс is-born только на новых id на FLASH_MS, таймер чистим
+  // при размонтировании и при повторном появлении. При reduced-motion не ставим (FR-011).
+  function flashBorn(ids: string[]) {
+    if (ids.length === 0) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (bornTimerRef.current !== null) window.clearTimeout(bornTimerRef.current)
+    setBornIds(new Set(ids))
+    bornTimerRef.current = window.setTimeout(() => {
+      bornTimerRef.current = null
+      setBornIds(new Set())
+    }, FLASH_MS)
+  }
+
+  function flashLanded(id: string) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (landedTimerRef.current !== null) window.clearTimeout(landedTimerRef.current)
+    setLandedId(id)
+    landedTimerRef.current = window.setTimeout(() => {
+      landedTimerRef.current = null
+      setLandedId(null)
+    }, FLASH_MS)
+  }
+
+  // Вспышка удаления: класс is-leaving на момент решения, при reduced-motion не ставим (FR-011).
+  // Класс и таймер применения — только у этого элемента, чужие удаления не трогаем (FR-007).
+  function flashLeaving(id: string) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setLeavingIds((current) => new Set(current).add(id))
+  }
+
+  // Отказ удаления: вспышка снята в тот же тик, что и баннер, доска не тронута (FR-009).
+  // Но если для элемента уже есть подтверждённый снимок в ожидании, отказ не трогает
+  // ни таймер, ни класс — снимок применится не позже FLASH_MS (FR-007).
+  function stopLeaving(id: string) {
+    const pending = leavingTimersRef.current.get(id)
+    if (pending?.confirmed) return
+    if (pending !== undefined) {
+      window.clearTimeout(pending.timer)
+      leavingTimersRef.current.delete(id)
+    }
+    setLeavingIds((current) => {
+      const next = new Set(current)
+      next.delete(id)
+      return next
+    })
+  }
+
+  // Снимок после удаления: при reduced-motion или устаревшей ревизии — сразу, иначе
+  // применяем не позже FLASH_MS от успешного ответа DELETE (answeredAt), а не от
+  // перечитывания: окно истекло — применяем без второй паузы, перед применением
+  // перепроверяем ревизию (FR-007, FR-010). Чужие элементы не трогаем.
+  function applyAfterLeaving(next: Board, id: string, answeredAt: number) {
+    const applyNow = () => {
+      leavingTimersRef.current.delete(id)
+      stopLeaving(id)
+      if (next.revision <= revisionRef.current) return
+      applyBoard(next)
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || next.revision <= revisionRef.current) {
+      applyNow()
+      return
+    }
+    const remaining = FLASH_MS - (performance.now() - answeredAt)
+    if (remaining <= 0) {
+      applyNow()
+      return
+    }
+    leavingTimersRef.current.set(id, {
+      timer: window.setTimeout(() => {
+        applyNow()
+      }, remaining),
+      confirmed: true,
+    })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -203,12 +302,19 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  async function runMove(request: () => Promise<Board>) {
+  async function runMove(request: () => Promise<Board>, movedId?: string) {
     setMoving(true)
     setActionError(null)
+    // FR-004: вспышка посадки только при реальной смене места — сравниваем
+    // положение элемента в снимке ДО запроса и в снимке ПОСЛЕ ответа.
+    const before = board !== null && movedId !== undefined ? elementPosition(board, movedId) : null
     try {
       // Перенос возвращает полный снимок доски — показываем то, что вернул сервер.
-      applyBoard(await request())
+      const next = await request()
+      applyBoard(next)
+      if (movedId !== undefined && before !== null && elementPosition(next, movedId) !== before) {
+        flashLanded(movedId)
+      }
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
     } finally {
@@ -237,19 +343,29 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
     if (kind?.type === 'column') {
       const index = board.columns.findIndex((column) => column.id === targetId)
       if (index < 0) return
-      void runMove(() => apiSendJson<Board>('POST', `/api/columns/${activeId}/move`, { index }))
+      void runMove(() => apiSendJson<Board>('POST', `/api/columns/${activeId}/move`, { index }), activeId)
       return
     }
     const move = cardMove(board, activeId, targetId)
     if (move === null) return
-    void runMove(() => apiSendJson<Board>('POST', `/api/cards/${activeId}/move`, move))
+    void runMove(() => apiSendJson<Board>('POST', `/api/cards/${activeId}/move`, move), activeId)
   }
 
   async function createColumn(name: string) {
     setActionError(null)
     try {
-      // Создание колонки возвращает полный снимок доски.
-      applyBoard(await apiSendJson<Board>('POST', `/api/boards/${boardId}/columns`, { name }))
+      // Создание колонки возвращает полный снимок доски. Вспыхивают только колонки,
+      // которых не было на доске в момент отправки и чьё имя совпадает с отправленным:
+      // живое эхо с той же колонкой может прийти раньше ответа POST — набор id берём
+      // на момент отправки, чтобы свою колонку не пропустить (FR-005). Если имени нет
+      // среди кандидатов, ничего не вспыхивает.
+      const beforeColumnIds = new Set((boardRef.current?.columns ?? []).map((column) => column.id))
+      const next = await apiSendJson<Board>('POST', `/api/boards/${boardId}/columns`, { name })
+      applyBoard(next)
+      const bornIds = next.columns
+        .filter((column) => !beforeColumnIds.has(column.id) && column.name === name)
+        .map((column) => column.id)
+      if (bornIds.length > 0) flashBorn(bornIds)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
     }
@@ -264,22 +380,38 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
     }
   }
 
-  async function deleteColumn(columnId: string) {
+  // Общий ход удаления: DELETE сразу, затем перечитывание доски; рамка и таймер
+  // применения снимка — per-element (FR-007). Порядок запросов не менять.
+  // rethrow — для карточки: плита должна увидеть отказ и остаться открытой; колонка глотает ошибку.
+  async function runDelete(id: string, request: () => Promise<unknown>, rethrow = false) {
     setActionError(null)
+    flashLeaving(id)
     try {
-      await apiSend('DELETE', `/api/columns/${columnId}`)
+      await request()
+      // Окно вспышки считается от успешного ответа DELETE, перечитывание идёт внутри него.
+      const answeredAt = performance.now()
       const next = await apiGet<Board>(`/api/boards/${boardId}`)
-      applyBoard(next)
+      applyAfterLeaving(next, id, answeredAt)
     } catch (error) {
+      stopLeaving(id)
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
+      if (rethrow) {
+        throw error
+      }
     }
+  }
+
+  async function deleteColumn(columnId: string) {
+    await runDelete(columnId, () => apiSend('DELETE', `/api/columns/${columnId}`))
   }
 
   async function createCard(columnId: string, title: string): Promise<boolean> {
     setActionError(null)
+    let createdId: string | null = null
     try {
       // Создание карточки возвращает только карточку — после 201 перечитываем доску целиком.
-      await apiSendJson<Card>('POST', `/api/columns/${columnId}/cards`, { title })
+      const created = await apiSendJson<Card>('POST', `/api/columns/${columnId}/cards`, { title })
+      createdId = created.id
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
       return false
@@ -287,6 +419,11 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
     try {
       const next = await apiGet<Board>(`/api/boards/${boardId}`)
       applyBoard(next)
+      // Вспыхивает только созданная карточка, если она видна в перечитанном снимке.
+      const visible = next.columns.some((column) => column.cards.some((card) => card.id === createdId))
+      if (createdId !== null && visible) {
+        flashBorn([createdId])
+      }
     } catch (error) {
       // Карточка уже создана, но снимок доски не получен — доску не трогаем, показываем ошибку.
       setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
@@ -309,16 +446,8 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   }
 
   async function deleteCard(cardId: string) {
-    setActionError(null)
-    try {
-      await apiSend('DELETE', `/api/cards/${cardId}`)
-      const next = await apiGet<Board>(`/api/boards/${boardId}`)
-      applyBoard(next)
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Сервер недоступен')
-      // Пробрасываем дальше: плита карточки тоже должна показать отказ и остаться открытой.
-      throw error
-    }
+    // Отказ пробрасывается плите карточки: вопрос «Удалить карточку?» не снимается.
+    await runDelete(cardId, () => apiSend('DELETE', `/api/cards/${cardId}`), true)
   }
 
   if (status.kind === 'loading') {
@@ -442,6 +571,9 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
                 filter={filter}
                 dragKind={dragKind}
                 overId={overId}
+                landedId={landedId}
+                bornIds={bornIds}
+                leavingIds={leavingIds}
                 onRename={renameColumn}
                 onDelete={deleteColumn}
                 onCreateCard={createCard}
@@ -480,6 +612,9 @@ type SortableColumnProps = {
   filter: Filter
   dragKind: DragKind | null
   overId: string | null
+  landedId: string | null
+  bornIds: ReadonlySet<string>
+  leavingIds: ReadonlySet<string>
   onRename: (columnId: string, name: string) => Promise<void>
   onDelete: (columnId: string) => Promise<void>
   onCreateCard: (columnId: string, title: string) => Promise<boolean>
@@ -487,7 +622,7 @@ type SortableColumnProps = {
 }
 
 function SortableColumn(props: SortableColumnProps) {
-  const { column, filter, dragKind, overId } = props
+  const { column, filter, dragKind, overId, landedId, bornIds, leavingIds } = props
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useSortable({
     id: column.id,
     data: { type: 'column', columnId: column.id },
@@ -529,7 +664,7 @@ function SortableColumn(props: SortableColumnProps) {
       {showGap && <div className="drop-gap drop-gap-column" aria-hidden="true" />}
       <article
         ref={setNodeRef}
-        className={`column ${isDragging ? 'is-dragging' : ''}`}
+        className={`column ${isDragging ? 'is-dragging' : ''} ${landedId === column.id ? 'is-landed' : ''} ${bornIds.has(column.id) ? 'is-born' : ''} ${leavingIds.has(column.id) ? 'is-leaving' : ''}`}
         style={transform ? { transform: CSS.Transform.toString(transform) } : undefined}
         {...attributes}
       >
@@ -589,6 +724,9 @@ function SortableColumn(props: SortableColumnProps) {
                 labels={props.labels}
                 dragKind={dragKind}
                 overId={overId}
+                landedId={landedId}
+                bornIds={props.bornIds}
+                leavingIds={props.leavingIds}
                 onOpen={() => props.onOpenCard(card.id)}
               />
             ))}
@@ -632,10 +770,13 @@ type SortableCardProps = {
   labels: Label[]
   dragKind: DragKind | null
   overId: string | null
+  landedId: string | null
+  bornIds: ReadonlySet<string>
+  leavingIds: ReadonlySet<string>
   onOpen: () => void
 }
 
-function SortableCard({ card, shown, labels, dragKind, overId, onOpen }: SortableCardProps) {
+function SortableCard({ card, shown, labels, dragKind, overId, landedId, bornIds, leavingIds, onOpen }: SortableCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useSortable({
     id: card.id,
     data: { type: 'card', cardId: card.id },
@@ -650,7 +791,7 @@ function SortableCard({ card, shown, labels, dragKind, overId, onOpen }: Sortabl
       {showGap && <li className="drop-gap drop-gap-card" aria-hidden="true" />}
       <li
         ref={setNodeRef}
-        className={`card ${isDragging ? 'is-dragging' : ''}`}
+        className={`card ${isDragging ? 'is-dragging' : ''} ${landedId === card.id ? 'is-landed' : ''} ${bornIds.has(card.id) ? 'is-born' : ''} ${leavingIds.has(card.id) ? 'is-leaving' : ''}`}
         style={transform ? { transform: CSS.Transform.toString(transform) } : undefined}
         {...attributes}
       >
@@ -801,6 +942,17 @@ function findCard(board: Board, cardId: string | null): Card | null {
     if (card !== undefined) return card
   }
   return null
+}
+
+/** Положение элемента на доске: индекс колонки либо пара «колонка + индекс карточки». */
+function elementPosition(board: Board, id: string): string {
+  const columnIndex = board.columns.findIndex((column) => column.id === id)
+  if (columnIndex >= 0) return `column:${columnIndex}`
+  for (const column of board.columns) {
+    const cardIndex = column.cards.findIndex((card) => card.id === id)
+    if (cardIndex >= 0) return `card:${column.id}:${cardIndex}`
+  }
+  return 'absent'
 }
 
 function cardMove(board: Board, activeId: string, targetId: string): { columnId: string; index: number } | null {
