@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BoardView from './Board'
 import CardSheet from './CardSheet'
+import { FLASH_MS } from './board-flash'
 import { type Board, type Card } from './api'
 
 // Живой канал не нужен: тест без сети и сокетов.
@@ -46,6 +47,9 @@ function boardWithCard(): Board {
 function boardWithoutCard(): Board {
   const next = boardWithCard()
   next.columns[0] = { ...next.columns[0], cards: [] }
+  // Удаление поднимает ревизию: снимок с той же ревизией устаревший, код 011 (FR-010)
+  // его не применит, и карточка не уйдёт с доски.
+  next.revision += 1
   return next
 }
 
@@ -278,10 +282,17 @@ describe('FR-005/FR-007/FR-008: удаление с плиты и подтвер
         'после подтверждения плита должна закрыться',
       ).toBeNull(),
     )
-    expect(
-      screen.queryByRole('button', { name: CARD_TITLE }),
-      'после подтверждения карточки на доске быть не должно',
-    ).toBeNull()
+    // Спека 011 (FR-007): плита закрывается сразу, а карточка исчезает с доски
+    // НЕ ПОЗЖЕ FLASH_MS после успешного ответа DELETE — синхронного исчезновения
+    // нет, ждём ухода по видимому состоянию с таймаутом FLASH_MS * 2 + запас.
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole('button', { name: CARD_TITLE }),
+          'после подтверждения карточка уходит с доски в пределах окна вспышки',
+        ).toBeNull(),
+      { timeout: FLASH_MS * 3 },
+    )
   })
 
   it('сервер отказал в DELETE: плита открыта, карточка на месте, виден отказ', async () => {
