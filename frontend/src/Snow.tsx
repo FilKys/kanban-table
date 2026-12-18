@@ -45,13 +45,20 @@ function createFlake(id: number): Flake {
   }
 }
 
+// Общая подписка на prefers-reduced-motion: слушает change, читает matches.
+// Экспортируется для мест за пределами снега (например, пульс «BRELLO AI»),
+// чтобы JS-гейт и CSS-гейт читали один и тот же режим.
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false)
+}
+
 // Decorative snowfall layer. Flakes spawn only at the top edge while enabled,
 // fall once, and are removed when their animation ends. Disabling stops spawning
 // but lets flakes already on screen finish falling.
 function Snow({ enabled }: SnowProps) {
   const [flakes, setFlakes] = useState<Flake[]>([])
   const nextId = useRef(0)
-  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false)
+  const reducedMotion = useReducedMotion()
 
   useEffect(() => {
     if (reducedMotion) setFlakes((prev) => (prev.length > 0 ? [] : prev))
