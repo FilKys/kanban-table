@@ -83,6 +83,13 @@
       "status": "planned",
       "spec": "014",
       "slug": "assistant-dialog-back"
+    },
+    {
+      "title": "Сессии помощника по доскам",
+      "description": "Сессии помощника по доскам",
+      "status": "planned",
+      "spec": "015",
+      "slug": "assistant-board-sessions"
     }
   ]
 }
