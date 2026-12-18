@@ -90,6 +90,13 @@
       "status": "planned",
       "spec": "015",
       "slug": "assistant-board-sessions"
+    },
+    {
+      "title": "Окно помощника с модели",
+      "description": "Окно помощника с модели",
+      "status": "planned",
+      "spec": "016",
+      "slug": "model-context-window"
     }
   ]
 }
