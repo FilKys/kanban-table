@@ -22,6 +22,14 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/brello
       SPRING_DATASOURCE_USERNAME: brello
       SPRING_DATASOURCE_PASSWORD: brello
+      BRELLO_AI_BASE_URL: http://host.docker.internal:1234/v1
+      BRELLO_AI_MODEL: qwen3.6-35b-a3b
+      BRELLO_AI_MAX_CONCURRENT: "1"
+      BRELLO_AI_QUEUE_LIMIT: "8"
+      BRELLO_AI_CONTEXT_TOKENS: "16384"
+    # На Linux имя хоста не задано само; на Docker Desktop строка безвредна.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
 

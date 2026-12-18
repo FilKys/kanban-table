@@ -15,4 +15,10 @@ interface BoardBroadcaster {
         boardId: UUID,
         userId: UUID,
     )
+
+    /** Ход помощника на доске начался (active = true) или закончился; снимок доски не меняется. */
+    fun assistantActive(
+        boardId: UUID,
+        active: Boolean,
+    )
 }

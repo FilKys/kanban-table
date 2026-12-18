@@ -103,6 +103,13 @@ abstract class BrelloHttpSpec : FreeSpec() {
     /** The random port the application is serving on, e.g. for WebSocket clients. */
     protected fun restPort(): Int = port
 
+    /** JDBC URL of the PostgreSQL behind the running application (valid after beforeSpec). */
+    protected fun jdbcUrl(): String = postgres?.jdbcUrl ?: externalJdbcUrl!!
+
+    protected fun jdbcUser(): String = postgres?.username ?: (System.getenv("BRELLO_TEST_DB_USER") ?: "brello")
+
+    protected fun jdbcPassword(): String = postgres?.password ?: (System.getenv("BRELLO_TEST_DB_PASSWORD") ?: "brello")
+
     override suspend fun afterSpec(spec: Spec) {
         app.close()
         postgres?.stop()

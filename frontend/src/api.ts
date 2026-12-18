@@ -27,6 +27,29 @@ export type SystemUser = { id: string; displayName: string }
 
 export type BoardAccess = { authorId: string; invitees: SystemUser[] }
 
+// Помощник (specs/012-brello-assistant/contracts/assistant.md). Поля summary в контракте нет.
+export type AssistantEntry = {
+  id: string
+  kind: 'user' | 'tool' | 'marker'
+  body: string
+  toolName: string | null
+}
+
+export type AssistantTurn = 'idle' | 'queued' | 'running' | 'unavailable' | 'rejected'
+
+export type AssistantDialog = {
+  id: string
+  title: string
+  status: 'active' | 'archived'
+  boardId: string | null
+  openBoardId: string | null
+  promptTokens: number
+  contextTokens: number
+  turn: AssistantTurn
+  position: number | null
+  entries: AssistantEntry[]
+}
+
 export type Me = { id: string; login: string; displayName: string }
 
 // Демо-исполнители засеяны с фиксированными id (002-seed-users.yaml).

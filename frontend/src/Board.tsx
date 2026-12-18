@@ -69,6 +69,7 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [filter, setFilter] = useState<Filter>(NO_FILTER)
   const [openCardId, setOpenCardId] = useState<string | null>(null)
   const [disconnected, setDisconnected] = useState(false)
+  const [assistantActive, setAssistantActive] = useState(false)
   const [moving, setMoving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [dragKind, setDragKind] = useState<DragKind | null>(null)
@@ -234,6 +235,7 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
       onDisconnect: () => setDisconnected(true),
       // Доступ отозван сервером — открытый вид доски уходит к списку (US2).
       onDenied: () => onClose(),
+      onAssistant: (active) => setAssistantActive(active),
     })
     return () => live?.close()
   }, [boardId, applyBoard])
@@ -567,6 +569,8 @@ function Board({ boardId, onClose }: { boardId: string; onClose: () => void }) {
           </button>
         )}
       </form>
+
+      {assistantActive && <p className="assistant-notice">Это делает Брелло</p>}
 
       <DndContext
         sensors={sensors}

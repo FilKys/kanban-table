@@ -3,6 +3,7 @@ import Login from './Login'
 import BoardList from './BoardList'
 import Board from './Board'
 import Snow from './Snow'
+import AssistantPanel from './AssistantPanel'
 import { getCsrfToken } from './api'
 import './styles.css'
 
@@ -14,6 +15,7 @@ function App() {
   const [logoutError, setLogoutError] = useState(false)
   const [view, setView] = useState<View>({ kind: 'list' })
   const [snowOn, setSnowOn] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
 
   function toggleSnow() {
     setSnowOn((prev) => !prev)
@@ -54,6 +56,7 @@ function App() {
         return
       }
       setLoggedIn(false)
+      setAssistantOpen(false)
       setView({ kind: 'list' })
     } catch {
       setLogoutError(true)
@@ -73,8 +76,17 @@ function App() {
     return <Login onLoggedIn={() => setLoggedIn(true)} snowOn={snowOn} onToggleSnow={toggleSnow} />
   }
 
+  const openBoard = (boardId: string) => setView({ kind: 'board', boardId })
+  const sceneClass = [
+    'scene scene-app',
+    view.kind === 'board' ? 'scene-board' : '',
+    assistantOpen ? 'has-assistant' : '',
+  ]
+    .filter((name) => name !== '')
+    .join(' ')
+
   return (
-    <main className={view.kind === 'board' ? 'scene scene-app scene-board' : 'scene scene-app'}>
+    <main className={sceneClass}>
       <Snow enabled={snowOn} />
       <div className="top-bar">
         <h1 className="screen-title">Brello</h1>
@@ -84,19 +96,30 @@ function App() {
           </p>
         )}
         <div className="top-bar-actions">
-          <button className="snow-toggle" type="button" aria-pressed={snowOn} onClick={toggleSnow}>
-            {snowOn ? 'Снег вкл' : 'Снег выкл'}
+          <button
+            className="assistant-toggle"
+            type="button"
+            aria-pressed={assistantOpen}
+            onClick={() => setAssistantOpen((prev) => !prev)}
+          >
+            Брелло
           </button>
-          <button className="logout-button" type="button" onClick={logout}>
-            Выйти
-          </button>
+          <div className="top-bar-pair">
+            <button className="snow-toggle" type="button" aria-pressed={snowOn} onClick={toggleSnow}>
+              {snowOn ? 'Снег вкл' : 'Снег выкл'}
+            </button>
+            <button className="logout-button" type="button" onClick={logout}>
+              Выйти
+            </button>
+          </div>
         </div>
       </div>
       {view.kind === 'list' ? (
-        <BoardList onOpen={(boardId) => setView({ kind: 'board', boardId })} />
+        <BoardList onOpen={openBoard} />
       ) : (
         <Board boardId={view.boardId} onClose={() => setView({ kind: 'list' })} />
       )}
+      {assistantOpen && <AssistantPanel onOpenBoard={openBoard} />}
     </main>
   )
 }

@@ -123,6 +123,18 @@ class BoardSocket(
         }
     }
 
+    /** Сообщение {"type":"assistant","active":…} подписчикам доски; порядок с снимками держит тот же исполнитель. */
+    override fun assistantActive(
+        boardId: UUID,
+        active: Boolean,
+    ) {
+        val lock = locks.computeIfAbsent(boardId) { Any() }
+        synchronized(lock) {
+            val message = json.writeValueAsString(linkedMapOf("type" to "assistant", "active" to active))
+            subscribers[boardId].orEmpty().filter { it.isOpen }.forEach { enqueue(it, message) }
+        }
+    }
+
     override fun boardChanged(boardId: UUID) {
         val lock = locks.computeIfAbsent(boardId) { Any() }
         synchronized(lock) {

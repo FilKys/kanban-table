@@ -1,0 +1,153 @@
+package com.brello.application
+
+import com.brello.domain.AssistantDialog
+import com.brello.domain.AssistantEntry
+import com.brello.domain.DialogStatus
+import com.brello.domain.EntryKind
+import java.util.UUID
+
+/** Вошедший человек, от имени которого помощник вызывает BoardService. */
+data class Caller(
+    val id: UUID,
+    val login: String,
+)
+
+/** Настройки помощника, которые нужны сценарию; остальное (адрес, модель) знает адаптер. */
+data class AssistantSettings(
+    val contextTokens: Int,
+    val maxConcurrent: Int,
+    val queueLimit: Int,
+)
+
+/** Порт хранилища диалогов и ленты. */
+interface AssistantStore {
+    fun createDialog(userId: UUID): AssistantDialog
+
+    fun listDialogs(
+        userId: UUID,
+        status: DialogStatus,
+    ): List<AssistantDialog>
+
+    fun findDialog(dialogId: UUID): AssistantDialog?
+
+    fun setStatus(
+        dialogId: UUID,
+        status: DialogStatus,
+    )
+
+    /** Задаёт заголовок, только пока он пустой. */
+    fun setTitleIfBlank(
+        dialogId: UUID,
+        title: String,
+    )
+
+    fun setBoard(
+        dialogId: UUID,
+        boardId: UUID?,
+    )
+
+    fun setSummary(
+        dialogId: UUID,
+        summary: String?,
+    )
+
+    fun setPendingAction(
+        dialogId: UUID,
+        pendingAction: String?,
+    )
+
+    fun setPromptTokens(
+        dialogId: UUID,
+        promptTokens: Int,
+    )
+
+    fun appendEntry(
+        dialogId: UUID,
+        kind: EntryKind,
+        body: String,
+        toolName: String? = null,
+        toolArgs: String? = null,
+    ): AssistantEntry
+
+    /** Лента диалога: по времени, затем по id. */
+    fun listEntries(dialogId: UUID): List<AssistantEntry>
+}
+
+/** Вызов инструмента, как его прислала модель. */
+data class ModelToolCall(
+    val id: String,
+    val name: String,
+    val arguments: String,
+)
+
+/** Сообщение запроса к модели; [role]: system, user, assistant, tool. */
+data class ModelMessage(
+    val role: String,
+    val content: String?,
+    val toolCalls: List<ModelToolCall> = emptyList(),
+    val toolCallId: String? = null,
+)
+
+/** Описание инструмента для модели; [parameters] — JSON Schema объекта. */
+data class ToolSpec(
+    val name: String,
+    val description: String,
+    val parameters: Map<String, Any?>,
+)
+
+/** Запрос к модели; без [tools] это просьба о сжатии, поле tools в тело не попадает. */
+data class ModelRequest(
+    val messages: List<ModelMessage>,
+    val tools: List<ToolSpec>?,
+)
+
+/** Ответ модели: текст, вызовы инструментов и размер посылки в токенах. */
+data class ModelReply(
+    val content: String?,
+    val toolCalls: List<ModelToolCall>,
+    val promptTokens: Int?,
+)
+
+/** Модель не ответила или ответила неразборчиво. */
+class ModelException(
+    override val message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
+
+/** Порт локальной модели (OpenAI-совместимый chat completions). */
+interface ModelClient {
+    /** Открывается ли TCP к адресу модели; проверка перед постановкой хода в очередь. */
+    fun isReachable(): Boolean
+
+    /**
+     * Один вызов модели. [onWire] получает тела как они ушли ("request") и как пришли ("response"),
+     * чтобы журнал писал их целиком.
+     */
+    fun complete(
+        request: ModelRequest,
+        onWire: (direction: String, body: String) -> Unit,
+    ): ModelReply
+}
+
+/** Привязка записи журнала к диалогу, человеку и ходу. */
+data class LogContext(
+    val dialogId: UUID,
+    val login: String,
+    val turnId: UUID,
+)
+
+/** Порт журнала посылок: тело пишется целиком, пароли в него не попадают. */
+interface PromptLog {
+    /** [direction]: request, response, tool_result или compact. */
+    fun record(
+        context: LogContext,
+        direction: String,
+        body: String,
+    )
+
+    fun failure(
+        context: LogContext,
+        message: String,
+        cause: Throwable,
+    )
+}

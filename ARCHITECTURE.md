@@ -1,6 +1,6 @@
 # Структура
 
-Один процесс отдаёт страницу и API. PostgreSQL рядом. Очереди и второго приложения нет.
+Один процесс отдаёт страницу и API. PostgreSQL рядом. Второго приложения и отдельного брокера нет. Ожидание локальной модели — список внутри этого же процесса.
 
 ## Пакеты сервера
 
@@ -11,6 +11,7 @@
 - `adapter.rest` — HTTP.
 - `adapter.persistence` — JDBC и Liquibase.
 - `adapter.realtime` — живые обновления доски.
+- `adapter.assistant` — локальная модель и журнал промптов. Сценарий помощника сюда не импортирует JDBC.
 - `config` — сборка приложения.
 
 Зависимости идут внутрь: адаптер знает о сценарии, сценарий знает о домене, домен не знает об адаптере.
@@ -32,7 +33,8 @@
 - SQL — `adapter.persistence` и changelog Liquibase.
 - Живой канал — `adapter.realtime`.
 - Страница — `frontend/`.
-- Поведение продукта — сначала `specs/001-brello-board/`.
+- Помощник — `adapter.assistant`, сценарий в `application`, таблицы в changelog Liquibase.
+- Поведение доски — `specs/001-brello-board/`. Помощник — `specs/012-brello-assistant/`.
 
 ## Git
 

@@ -1,0 +1,63 @@
+package com.brello.adapter.rest
+
+import com.brello.adapter.persistence.BrelloUser
+import com.brello.application.AssistantService
+import com.brello.application.Caller
+import com.brello.application.ValidationException
+import com.fasterxml.jackson.databind.JsonNode
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
+
+@RestController
+class AssistantController(
+    private val assistant: AssistantService,
+) {
+    @GetMapping("/api/assistant/dialogs")
+    fun listDialogs(
+        @RequestParam(defaultValue = "false") archived: Boolean,
+    ): List<AssistantDialogResponse> = assistant.listDialogs(caller(), archived).map { it.toResponse() }
+
+    @PostMapping("/api/assistant/dialogs")
+    fun createDialog(): ResponseEntity<AssistantDialogResponse> =
+        ResponseEntity
+            .status(HttpStatus.CREATED)
+            .body(assistant.createDialog(caller()).toResponse())
+
+    @GetMapping("/api/assistant/dialogs/{dialogId}")
+    fun readDialog(
+        @PathVariable dialogId: UUID,
+    ): AssistantDialogResponse = assistant.getDialog(caller(), dialogId).toResponse()
+
+    @PostMapping("/api/assistant/dialogs/{dialogId}/archive")
+    fun archive(
+        @PathVariable dialogId: UUID,
+    ): AssistantDialogResponse = assistant.archive(caller(), dialogId).toResponse()
+
+    @PostMapping("/api/assistant/dialogs/{dialogId}/restore")
+    fun restore(
+        @PathVariable dialogId: UUID,
+    ): AssistantDialogResponse = assistant.restore(caller(), dialogId).toResponse()
+
+    @PostMapping("/api/assistant/dialogs/{dialogId}/messages")
+    fun postMessage(
+        @PathVariable dialogId: UUID,
+        @RequestBody body: JsonNode,
+    ): AssistantDialogResponse {
+        val text = body["text"]?.takeIf { it.isTextual }?.asText() ?: throw ValidationException("Поле text обязательно")
+        return assistant.postMessage(caller(), dialogId, text).toResponse()
+    }
+
+    private fun caller(): Caller {
+        val principal = SecurityContextHolder.getContext().authentication?.principal
+        check(principal is BrelloUser) { "Principal is not a Brello user" }
+        return Caller(principal.id, principal.login)
+    }
+}

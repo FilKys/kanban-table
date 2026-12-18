@@ -11,6 +11,8 @@ export type LiveHandlers = {
   onConnect: () => void
   /** Сервер отказал в подписке (доступ отозван): канал закрывается без повторов. */
   onDenied?: () => void
+  /** Помощник начал или закончил менять доску: фраза «Это делает Брелло» над колонками. */
+  onAssistant?: (active: boolean) => void
 }
 
 export type LiveConnection = { close: () => void }
@@ -18,6 +20,8 @@ export type LiveConnection = { close: () => void }
 type SnapshotMessage = { type: 'snapshot'; revision: number; board: Board }
 
 type DeniedMessage = { type: 'denied' }
+
+type AssistantMessage = { type: 'assistant'; active: boolean }
 
 function socketUrl(): string {
   const schema = window.location.protocol === 'https:' ? 'wss' : 'ws'
@@ -53,13 +57,19 @@ export function connectLive(boardId: string, handlers: LiveHandlers): LiveConnec
       handlers.onConnect()
     }
     socket.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as Partial<SnapshotMessage> & Partial<DeniedMessage>
+      const message = JSON.parse(String(event.data)) as Partial<SnapshotMessage> &
+        Partial<DeniedMessage> &
+        Partial<AssistantMessage>
       if (message.type === 'denied') {
         // Допуска больше нет: переподключение бессмысленно — закрываем канал окончательно.
         closed = true
         if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
         socket?.close()
         handlers.onDenied?.()
+        return
+      }
+      if (message.type === 'assistant' && typeof message.active === 'boolean') {
+        handlers.onAssistant?.(message.active)
         return
       }
       if (message.type === 'snapshot' && message.board) {

@@ -1,0 +1,140 @@
+databaseChangeLog:
+  # Диалоги помощника. Только новые таблицы: users и доски не переписываются.
+  - changeSet:
+      id: 006-create-assistant-dialogs
+      author: brello
+      changes:
+        - createTable:
+            tableName: assistant_dialogs
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(200)
+                  defaultValue: ""
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(16)
+                  defaultValue: active
+                  constraints:
+                    nullable: false
+              - column:
+                  name: board_id
+                  type: uuid
+              - column:
+                  name: summary
+                  type: text
+              - column:
+                  name: pending_action
+                  type: text
+              - column:
+                  name: prompt_tokens
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        # Диалоги человека уходят вместе с ним.
+        - addForeignKeyConstraint:
+            baseTableName: assistant_dialogs
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_assistant_dialogs_user
+            onDelete: CASCADE
+        # Архив диалога переживает удаление доски человеком.
+        - addForeignKeyConstraint:
+            baseTableName: assistant_dialogs
+            baseColumnNames: board_id
+            referencedTableName: boards
+            referencedColumnNames: id
+            constraintName: fk_assistant_dialogs_board
+            onDelete: SET NULL
+        - createIndex:
+            tableName: assistant_dialogs
+            indexName: idx_assistant_dialogs_user_status_updated
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: status
+              - column:
+                  name: updated_at
+  - changeSet:
+      id: 006-create-assistant-entries
+      author: brello
+      changes:
+        - createTable:
+            tableName: assistant_entries
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: dialog_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: kind
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: body
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tool_name
+                  type: varchar(100)
+              - column:
+                  name: tool_args
+                  type: text
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: assistant_entries
+            baseColumnNames: dialog_id
+            referencedTableName: assistant_dialogs
+            referencedColumnNames: id
+            constraintName: fk_assistant_entries_dialog
+            onDelete: CASCADE
+        - createIndex:
+            tableName: assistant_entries
+            indexName: idx_assistant_entries_dialog_created
+            columns:
+              - column:
+                  name: dialog_id
+              - column:
+                  name: created_at

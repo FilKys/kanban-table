@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.0.1
-- Modified principles: none
-- Added sections: none
+- Version change: 1.0.1 → 1.1.0
+- Modified principles: V (the banned queue is a separate broker)
+- Added sections: VI. Local assistant
 - Removed sections: none
 - Follow-up TODOs: none
-- Amendment: an explicit request may commit and push only `specs/` and
-  `roadmap.json` to `main`. A slice commit on `main` stays forbidden.
+- Amendment: the local assistant is an upgrade inside the same application.
+  Existing users, boards, and passwords stay. Prompts and model replies
+  are written in full to the application log.
 -->
 
 # Brello Constitution
@@ -47,10 +48,25 @@ A unit test of a pure function does not replace these.
 ### V. One deployable
 
 The product MUST stay one application plus PostgreSQL.
-New services, queues, and a second database MUST NOT be added to meet
-this board.
-Scope beyond boards, columns, cards, labels, filter, move, and live
-updates MUST NOT be built.
+A separate broker, a second application, and a second database MUST NOT
+be added.
+Scope beyond boards, columns, cards, labels, filter, move, live updates,
+and the local assistant in Principle VI MUST NOT be built.
+
+### VI. Local assistant
+
+The assistant MUST run inside the same application and the same PostgreSQL.
+An upgrade MUST add the assistant's own tables and MUST NOT rewrite
+existing users, boards, cards, labels, access, or passwords.
+The assistant MUST change a board only by calling the existing board use
+cases, and only as the logged-in user.
+A wait list for the local model MUST stay inside the process. How many
+requests run at once and how long the list may grow MUST come from
+environment variables.
+When the model cannot be reached, the request MUST NOT take a place on
+that list.
+Prompts sent to the model and the model's replies, including tool results
+that are sent back, MUST be written in full to the application log.
 
 ## Technology constraints
 
@@ -89,4 +105,4 @@ A pull request is checked against the principles it touches.
 `AGENTS.md` and `ARCHITECTURE.md` carry the working rules. They MUST
 stay consistent with this file.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-11
+**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-19

@@ -12,3 +12,6 @@ databaseChangeLog:
   # Допуск к доске: автор, приглашения, доски существующих строк достаются Альфе и приглашают Бету.
   - include:
       file: db/changelog/005-board-access.yaml
+  # Помощник Брелло: диалоги и лента. Новые таблицы, существующие данные не трогаются.
+  - include:
+      file: db/changelog/006-assistant.yaml
