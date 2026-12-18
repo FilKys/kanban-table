@@ -42,6 +42,9 @@ class BoardSocket(
     /** Пользователь сессии: из handshake-атрибутов, для отзыва допуска. */
     private val sessionUsers = ConcurrentHashMap<WebSocketSession, UUID>()
 
+    /** Доски, на которых сейчас идёт ход помощника; меняется и читается под локом доски. */
+    private val assistantBoards: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
     /** Лок на доску: watch-подписка+снимок и boardChanged не перемешиваются. */
     private val locks = ConcurrentHashMap<UUID, Any>()
 
@@ -95,6 +98,10 @@ class BoardSocket(
             if (requestedRevision == null || requestedRevision <= 0 || requestedRevision < board.revision) {
                 enqueue(session, snapshot(board))
             }
+
+            // Страница открывает доску после create_board, когда ход помощника уже идёт:
+            // новый подписчик узнаёт об этом сразу, а не при следующей смене состояния.
+            if (boardId in assistantBoards) enqueue(session, assistantMessage(active = true))
         }
     }
 
@@ -130,10 +137,13 @@ class BoardSocket(
     ) {
         val lock = locks.computeIfAbsent(boardId) { Any() }
         synchronized(lock) {
-            val message = json.writeValueAsString(linkedMapOf("type" to "assistant", "active" to active))
+            if (active) assistantBoards.add(boardId) else assistantBoards.remove(boardId)
+            val message = assistantMessage(active)
             subscribers[boardId].orEmpty().filter { it.isOpen }.forEach { enqueue(it, message) }
         }
     }
+
+    private fun assistantMessage(active: Boolean): String = json.writeValueAsString(linkedMapOf("type" to "assistant", "active" to active))
 
     override fun boardChanged(boardId: UUID) {
         val lock = locks.computeIfAbsent(boardId) { Any() }

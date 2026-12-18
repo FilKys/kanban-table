@@ -3,6 +3,7 @@ package com.brello.application
 import com.brello.domain.Board
 import com.brello.domain.Card
 import com.brello.domain.Column
+import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -57,8 +58,17 @@ class AssistantTools(
         userId: UUID,
     ): ToolResult {
         val handler = handlers[name] ?: return failure("Неизвестный инструмент: $name", "неизвестный инструмент «$name» не выполнен")
+        // Сломанный JSON от модели — такая же ошибка аргументов, ход продолжается.
+        val arguments =
+            try {
+                parseArguments(rawArguments)
+            } catch (e: JsonProcessingException) {
+                return failure("Некорректные аргументы: ${e.originalMessage}")
+            } catch (e: IllegalArgumentException) {
+                return failure("Некорректные аргументы: ${e.message}")
+            }
         return try {
-            handler(parseArguments(rawArguments), userId)
+            handler(arguments, userId)
         } catch (e: ValidationException) {
             failure(e.message)
         } catch (e: NotFoundException) {
