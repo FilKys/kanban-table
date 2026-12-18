@@ -76,6 +76,13 @@
       "status": "planned",
       "spec": "013",
       "slug": "brello-ai-header"
+    },
+    {
+      "title": "Диалог вместо списка сессий",
+      "description": "Диалог вместо списка сессий",
+      "status": "planned",
+      "spec": "014",
+      "slug": "assistant-dialog-back"
     }
   ]
 }
