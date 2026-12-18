@@ -69,6 +69,13 @@
       "status": "planned",
       "spec": "011",
       "slug": "board-flash"
+    },
+    {
+      "title": "Шапка BRELLO AI",
+      "description": "Шапка BRELLO AI",
+      "status": "planned",
+      "spec": "013",
+      "slug": "brello-ai-header"
     }
   ]
 }
