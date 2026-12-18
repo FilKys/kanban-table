@@ -119,7 +119,7 @@ function App() {
       ) : (
         <Board boardId={view.boardId} onClose={() => setView({ kind: 'list' })} />
       )}
-      {assistantOpen && <AssistantPanel onOpenBoard={openBoard} />}
+      {assistantOpen && <AssistantPanel onOpenBoard={openBoard} boardId={view.kind === 'board' ? view.boardId : undefined} />}
     </main>
   )
 }

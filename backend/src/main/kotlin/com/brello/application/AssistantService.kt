@@ -54,15 +54,39 @@ class AssistantService(
 
     // ----- Диалоги -----
 
-    fun createDialog(caller: Caller): DialogView = view(store.createDialog(caller.id))
+    /**
+     * Диалог без доски или сразу привязанный к доске с допуском человека;
+     * без допуска доска выглядит несуществующей.
+     */
+    fun createDialog(
+        caller: Caller,
+        boardId: UUID? = null,
+    ): DialogView {
+        if (boardId != null && !boards.hasAccess(boardId, caller.id)) throw NotFoundException("Доска не найдена")
+        return view(store.createDialog(caller.id, boardId))
+    }
 
     fun listDialogs(
         caller: Caller,
         archived: Boolean,
-    ): List<DialogView> =
-        store
-            .listDialogs(caller.id, if (archived) DialogStatus.ARCHIVED else DialogStatus.ACTIVE)
+        boardId: UUID? = null,
+    ): List<DialogView> {
+        if (boardId != null && !boards.hasAccess(boardId, caller.id)) throw NotFoundException("Доска не найдена")
+        return store
+            .listDialogs(caller.id, if (archived) DialogStatus.ARCHIVED else DialogStatus.ACTIVE, boardId)
             .map { view(it) }
+    }
+
+    /** Поиск по своим диалогам полки; пустой или пробельный текст ничего не находит. */
+    fun searchDialogs(
+        caller: Caller,
+        archived: Boolean,
+        query: String,
+    ): List<AssistantSearchRow> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        return store.searchDialogs(caller.id, if (archived) DialogStatus.ARCHIVED else DialogStatus.ACTIVE, text)
+    }
 
     fun getDialog(
         caller: Caller,
@@ -225,8 +249,7 @@ class AssistantService(
                     promptLog.record(context, "tool_result", result.content)
                     messages += ModelMessage("tool", result.content, toolCallId = call.id)
                     result.boardId?.let { boardId ->
-                        store.setBoard(dialogId, boardId)
-                        activate(boardId)
+                        bindBoard(dialogId, boardId, result.createdBoard, activate)
                         if (result.createdBoard) openBoards[dialogId] = boardId
                     }
                 }
@@ -260,10 +283,28 @@ class AssistantService(
         val arguments = node["arguments"].asText()
         val result = tools.execute(name, arguments, caller.id)
         recordTool(dialogId, name, arguments, result)
-        result.boardId?.let { boardId ->
-            store.setBoard(dialogId, boardId)
-            activate(boardId)
+        result.boardId?.let { boardId -> bindBoard(dialogId, boardId, createdBoard = false, activate) }
+    }
+
+    /**
+     * Привязка диалога к доске: создание новой доски перепривязывает всегда;
+     * чтение или правка другой доски — только пока привязки ещё нет.
+     */
+    private fun bindBoard(
+        dialogId: UUID,
+        boardId: UUID,
+        createdBoard: Boolean,
+        activate: (UUID?) -> Unit,
+    ) {
+        if (!createdBoard) {
+            val current = store.findDialog(dialogId)?.boardId
+            if (current != null) {
+                activate(boardId)
+                return
+            }
         }
+        store.setBoard(dialogId, boardId)
+        activate(boardId)
     }
 
     private fun recordTool(

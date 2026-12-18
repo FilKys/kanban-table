@@ -50,6 +50,16 @@ export type AssistantDialog = {
   entries: AssistantEntry[]
 }
 
+// Строка поиска сессий (US2, specs/015-assistant-board-sessions): GET /api/assistant/dialogs?archived=&q=
+export type AssistantSearchRow = {
+  id: string
+  title: string
+  status: 'active' | 'archived'
+  boardId: string | null
+  boardName: string | null
+  snippet: string
+}
+
 export type Me = { id: string; login: string; displayName: string }
 
 // Демо-исполнители засеяны с фиксированными id (002-seed-users.yaml).

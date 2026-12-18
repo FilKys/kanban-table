@@ -1,5 +1,6 @@
 package com.brello.adapter.rest
 
+import com.brello.application.AssistantSearchRow
 import com.brello.application.DialogView
 import com.brello.domain.AssistantEntry
 import java.util.UUID
@@ -26,7 +27,26 @@ data class AssistantDialogResponse(
     val entries: List<AssistantEntryResponse>,
 )
 
+data class AssistantSearchRowResponse(
+    val id: UUID,
+    val title: String,
+    val status: String,
+    val boardId: UUID?,
+    val boardName: String?,
+    val snippet: String,
+)
+
 fun AssistantEntry.toResponse() = AssistantEntryResponse(id = id, kind = kind.value, body = body, toolName = toolName)
+
+fun AssistantSearchRow.toResponse() =
+    AssistantSearchRowResponse(
+        id = dialogId,
+        title = title,
+        status = status,
+        boardId = boardId,
+        boardName = boardName,
+        snippet = snippet,
+    )
 
 fun DialogView.toResponse() =
     AssistantDialogResponse(

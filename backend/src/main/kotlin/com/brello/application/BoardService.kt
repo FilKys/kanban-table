@@ -393,6 +393,12 @@ class BoardService(
         broadcaster.accessRevoked(boardId, targetId)
     }
 
+    /** Есть ли допуск к доске (автор или приглашённый); без допуска доска как несуществующая. */
+    fun hasAccess(
+        boardId: UUID,
+        userId: UUID,
+    ): Boolean = store.hasAccess(boardId, userId)
+
     private fun requireAccess(
         boardId: UUID,
         userId: UUID,
