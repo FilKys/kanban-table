@@ -163,15 +163,31 @@ function AssistantPanel({ onOpenBoard }: { onOpenBoard: (boardId: string) => voi
 
   const fill = detail === null || detail.contextTokens <= 0 ? 0 : Math.min(100, (detail.promptTokens / detail.contextTokens) * 100)
 
+  const dialogOpen = openId !== null
+
+  function backToList() {
+    openIdRef.current = null
+    setOpenId(null)
+    setDetail(null)
+    setError(null)
+  }
+
   return (
     <aside className="assistant-panel" aria-label="Помощник">
       <div className="assistant-head">
         <h2 className="section-title">Помощник</h2>
-        <button className="quiet-button" type="button" onClick={() => void createDialog()}>
-          Новый диалог
-        </button>
+        {dialogOpen ? (
+          <button className="quiet-button" type="button" onClick={backToList}>
+            ← Вернуться
+          </button>
+        ) : (
+          <button className="quiet-button" type="button" onClick={() => void createDialog()}>
+            Новый диалог
+          </button>
+        )}
       </div>
 
+      {!dialogOpen && (
       <div className="assistant-tabs">
         <button className="quiet-button assistant-tab" type="button" aria-pressed={tab === 'active'} onClick={() => switchTab('active')}>
           Рабочие
@@ -180,6 +196,7 @@ function AssistantPanel({ onOpenBoard }: { onOpenBoard: (boardId: string) => voi
           Архив
         </button>
       </div>
+      )}
 
       {error && (
         <p className="banner banner-error" role="status">
@@ -187,7 +204,7 @@ function AssistantPanel({ onOpenBoard }: { onOpenBoard: (boardId: string) => voi
         </p>
       )}
 
-      {dialogs === null ? (
+      {!dialogOpen && (dialogs === null ? (
         <div className="loading-stripe" aria-hidden="true" />
       ) : dialogs.length === 0 ? (
         <p className="empty-note">{tab === 'active' ? 'Диалогов пока нет' : 'Архив пуст'}</p>
@@ -206,7 +223,7 @@ function AssistantPanel({ onOpenBoard }: { onOpenBoard: (boardId: string) => voi
             </li>
           ))}
         </ul>
-      )}
+      ))}
 
       {detail !== null && (
         <section className="assistant-dialog">

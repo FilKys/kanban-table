@@ -19,6 +19,7 @@ const BOARD_ID = 'b-1'
 const BOARD_NAME = 'Проект Альфа'
 const DIALOG_ID = 'd-1'
 const DIALOG_TITLE = 'Создай доску test-test'
+const OTHER_TITLE = 'Вторая задача'
 const EMPTY_DIALOGS = /Диалогов пока нет|Нет диалогов|Диалогов нет/i
 
 type Entry = { id: string; kind: 'user' | 'tool' | 'marker'; body: string; toolName: string | null }
@@ -58,6 +59,9 @@ let active: Dialog[]
 let archived: Dialog[]
 let detail: Dialog
 let calls: Call[]
+// Ставит GET открытого диалога на паузу: держим загрузку, пока тест проверит промежуточное состояние.
+let holdDetail = false
+let releaseDetail: (() => void) | null = null
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -73,7 +77,7 @@ function boardModel() {
   }
 }
 
-function route(method: string, path: string): Response {
+function route(method: string, path: string): Response | Promise<Response> {
   if (path === '/api/me') return json({ id: 'u-1', login: 'alfa', displayName: 'Альфа' })
   if (method === 'GET' && path === '/api/boards') return json([{ id: BOARD_ID, name: BOARD_NAME, revision: 1 }])
   if (method === 'GET' && path === `/api/boards/${BOARD_ID}`) return json(boardModel())
@@ -81,7 +85,19 @@ function route(method: string, path: string): Response {
   if (method === 'GET' && path === '/api/assistant/dialogs?archived=false') return json(active)
   if (method === 'GET' && path === '/api/assistant/dialogs?archived=true') return json(archived)
   if (method === 'GET' && path === '/api/assistant/dialogs') return json(active)
-  if (method === 'GET' && path === `/api/assistant/dialogs/${detail.id}`) return json(detail)
+  if (method === 'GET' && path === `/api/assistant/dialogs/${detail.id}`) {
+    if (holdDetail) {
+      return new Promise<Response>((resolve) => {
+        releaseDetail = () => resolve(json(detail))
+      })
+    }
+    return json(detail)
+  }
+  if (method === 'POST' && path === '/api/assistant/dialogs') {
+    const created: Dialog = dialog({ id: 'd-new', title: 'Черновик', entries: [] })
+    active = [...active, created]
+    return json(created)
+  }
   if (method === 'POST' && path === `/api/assistant/dialogs/${detail.id}/archive`) {
     const moved: Dialog = { ...detail, status: 'archived' }
     active = active.filter((entry) => entry.id !== detail.id)
@@ -97,6 +113,8 @@ beforeEach(() => {
   archived = []
   detail = dialog()
   calls = []
+  holdDetail = false
+  releaseDetail = null
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -297,4 +315,111 @@ test('на доске живой канал сообщил active — над к�
     onAssistant?.(false)
   })
   expect(screen.queryByText('Это делает Брелло')).toBeNull()
+})
+
+test('открытый диалог заменяет список: чужого названия нет, вкладок и «Новый диалог» нет, есть «← Вернуться»', async () => {
+  const entries = [{ id: 'e-1', kind: 'user' as const, body: 'сделай шаг', toolName: null }]
+  active = [dialog({ id: 'd-1', entries }), dialog({ id: 'd-2', title: OTHER_TITLE })]
+  detail = dialog({ id: 'd-1', entries })
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+
+  expect(await screen.findByText('сделай шаг')).toBeTruthy()
+  expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Рабочие' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Архив' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Новый диалог' })).toBeNull()
+  const back = screen.getByRole('button', { name: /Вернуться/ })
+  expect(back.textContent).toMatch(/←/)
+})
+
+test('«Вернуться» возвращает к списку: оба названия на месте, лента, поле ввода и «В архив» исчезли', async () => {
+  const entries = [{ id: 'e-1', kind: 'user' as const, body: 'сделай шаг', toolName: null }]
+  active = [dialog({ id: 'd-1', entries }), dialog({ id: 'd-2', title: OTHER_TITLE })]
+  detail = dialog({ id: 'd-1', entries })
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+  expect(await screen.findByText('сделай шаг')).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(screen.getByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.queryByText('сделай шаг')).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Сообщение Брелло' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /в архив/i })).toBeNull()
+})
+
+test('«Новый диалог» открывает созданный пустой диалог вместо списка', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE })]
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  expect(called('POST', '/api/assistant/dialogs')).toBe(true)
+  expect(await screen.findByRole('textbox', { name: 'Сообщение Брелло' })).toBeTruthy()
+  expect(screen.queryByText(EMPTY_DIALOGS)).toBeNull()
+  expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+})
+
+test('«В архив» из открытого диалога возвращает к рабочему списку без этого диалога и без ленты', async () => {
+  const entries = [{ id: 'e-1', kind: 'user' as const, body: 'сделай шаг', toolName: null }]
+  active = [dialog({ id: 'd-1', entries }), dialog({ id: 'd-2', title: OTHER_TITLE })]
+  detail = dialog({ id: 'd-1', entries })
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+  expect(await screen.findByText('сделай шаг')).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: /в архив/i }))
+
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.queryByText(DIALOG_TITLE)).toBeNull()
+  expect(screen.queryByText('сделай шаг')).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Сообщение Брелло' })).toBeNull()
+})
+
+test('пока диалог грузится, списка под полосой загрузки нет, после ответа видна лента', async () => {
+  const entries = [{ id: 'e-1', kind: 'user' as const, body: 'сделай шаг', toolName: null }]
+  active = [dialog({ id: 'd-1', entries }), dialog({ id: 'd-2', title: OTHER_TITLE })]
+  detail = dialog({ id: 'd-1', entries })
+  holdDetail = true
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+
+  expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+
+  await act(async () => {
+    releaseDetail?.()
+    releaseDetail = null
+  })
+
+  expect(await screen.findByText('сделай шаг')).toBeTruthy()
+})
+
+test('сервер отклонил открытие диалога: списка нет, есть баннер ошибки, «Вернуться» возвращает список', async () => {
+  active = [dialog({ id: 'd-1' }), dialog({ id: 'd-2', title: OTHER_TITLE })]
+  detail = dialog({ id: 'd-missing' })
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+
+  const banner = await screen.findByRole('status')
+  expect(banner.textContent?.trim()).not.toBe('')
+  expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+  expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
 })
