@@ -1008,12 +1008,16 @@ describe('FR003: верхняя граница длительности вспы
 
       const lifetime = (removedAt as number) - (appearedAt as number)
       // Замер идёт от появления класса до его снятия: таймер снятия не может
-      // сработать раньше FLASH_MS, поэтому нижняя граница = FLASH_MS красит
-      // мутанта «применить через 1 мс», а не только «снять сразу».
+      // сработать раньше FLASH_MS. Нижняя граница допускает задержку колбэка
+      // MutationObserver (appearedAt пишется из колбэка и на медленном CI
+      // отстаёт на ~1ms): FLASH_MS - OBSERVER_EPSILON_MS по-прежнему красит
+      // мутанта «применить через 1 мс» (1ms ≪ FLASH_MS - 5ms), а не только
+      // «снять сразу».
+      const OBSERVER_EPSILON_MS = 5
       expect(
         lifetime,
-        `вспышка посадки должна жить не меньше FLASH_MS=${FLASH_MS}ms (мутант «класс снят почти сразу» должен краснеть), замерено ${lifetime}ms`,
-      ).toBeGreaterThanOrEqual(FLASH_MS)
+        `вспышка посадки должна жить не меньше FLASH_MS=${FLASH_MS}ms минус допуск наблюдателя ${OBSERVER_EPSILON_MS}ms (мутант «класс снят почти сразу» должен краснеть), замерено ${lifetime}ms`,
+      ).toBeGreaterThanOrEqual(FLASH_MS - OBSERVER_EPSILON_MS)
       expect(
         lifetime,
         `вспышка посадки должна гаснуть не дольше 2×FLASH_MS=${FLASH_MS * 2}ms (мутант «класс не снимается никогда» должен краснеть), замерено ${lifetime}ms`,
