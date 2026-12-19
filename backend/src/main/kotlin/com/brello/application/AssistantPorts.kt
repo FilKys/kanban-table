@@ -21,12 +21,26 @@ data class AssistantSettings(
 
 /** Порт хранилища диалогов и ленты. */
 interface AssistantStore {
-    fun createDialog(userId: UUID): AssistantDialog
+    fun createDialog(
+        userId: UUID,
+        boardId: UUID? = null,
+    ): AssistantDialog
 
     fun listDialogs(
         userId: UUID,
         status: DialogStatus,
+        boardId: UUID? = null,
     ): List<AssistantDialog>
+
+    /**
+     * Поиск по своим диалогам полки: заголовок или текст записей человека, помощника и инструмента.
+     * Маркер сжатия и скрытая сводка не ищутся; диалог с доской без допуска не входит.
+     */
+    fun searchDialogs(
+        userId: UUID,
+        status: DialogStatus,
+        query: String,
+    ): List<AssistantSearchRow>
 
     fun findDialog(dialogId: UUID): AssistantDialog?
 
@@ -72,6 +86,16 @@ interface AssistantStore {
     /** Лента диалога: по времени, затем по id. */
     fun listEntries(dialogId: UUID): List<AssistantEntry>
 }
+
+/** Строка выдачи поиска: компактная, без ленты и openBoardId. */
+data class AssistantSearchRow(
+    val dialogId: UUID,
+    val title: String,
+    val status: String,
+    val boardId: UUID?,
+    val boardName: String?,
+    val snippet: String,
+)
 
 /** Вызов инструмента, как его прислала модель. */
 data class ModelToolCall(

@@ -23,13 +23,30 @@ class AssistantController(
     @GetMapping("/api/assistant/dialogs")
     fun listDialogs(
         @RequestParam(defaultValue = "false") archived: Boolean,
-    ): List<AssistantDialogResponse> = assistant.listDialogs(caller(), archived).map { it.toResponse() }
+        @RequestParam(required = false) boardId: UUID?,
+        @RequestParam(required = false) q: String?,
+    ): List<Any> {
+        if (q != null) {
+            if (boardId != null) throw ValidationException("q и boardId вместе не принимаются")
+            return assistant.searchDialogs(caller(), archived, q).map { it.toResponse() }
+        }
+        return assistant.listDialogs(caller(), archived, boardId).map { it.toResponse() }
+    }
 
     @PostMapping("/api/assistant/dialogs")
-    fun createDialog(): ResponseEntity<AssistantDialogResponse> =
-        ResponseEntity
+    fun createDialog(
+        @RequestBody(required = false) body: JsonNode?,
+    ): ResponseEntity<AssistantDialogResponse> {
+        val boardId =
+            body
+                ?.get("boardId")
+                ?.takeIf { it.isTextual }
+                ?.asText()
+                ?.let(UUID::fromString)
+        return ResponseEntity
             .status(HttpStatus.CREATED)
-            .body(assistant.createDialog(caller()).toResponse())
+            .body(assistant.createDialog(caller(), boardId).toResponse())
+    }
 
     @GetMapping("/api/assistant/dialogs/{dialogId}")
     fun readDialog(

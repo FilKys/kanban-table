@@ -18,7 +18,7 @@
 
 **Purpose**: записать вид панели до кода
 
-- [ ] T001 Дописать в `UI.md` абзац панели: на доске только сессии этой доски, без поиска; на списке досок поиск вместо общего списка, строка с «Перейти»; переход открывает сессию и её доску. Кнопку «Вернуться» не описывать.
+- [x] T001 Дописать в `UI.md` абзац панели: на доске только сессии этой доски, без поиска; на списке досок поиск вместо общего списка, строка с «Перейти»; переход открывает сессию и её доску. Кнопку «Вернуться» не описывать.
 
 ---
 
@@ -38,16 +38,16 @@
 
 ### Tests for User Story 1
 
-- [ ] T002 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: создание с `boardId` при допуске пишет эту доску, без допуска — 404 «Доска не найдена»; список `boardId` не содержит сессию другой доски; чтение или правка другой существующей доски `board_id` не меняет; успешное создание новой доски переписывает `board_id` и отдаёт `openBoardId`; просьба добавить колонку без названия доски попадает на доску сессии.
+- [x] T002 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: создание с `boardId` при допуске пишет эту доску, без допуска — 404 «Доска не найдена»; список `boardId` не содержит сессию другой доски; чтение или правка другой существующей доски `board_id` не меняет; успешное создание новой доски переписывает `board_id` и отдаёт `openBoardId`; просьба добавить колонку без названия доски попадает на доску сессии.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` и `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt` создание принимает необязательную доску, список умеет фильтр по `board_id`. Поле схемы не добавлять.
-- [ ] T004 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` провести привязку по таблице из `specs/015-assistant-board-sessions/data-model.md`: создание на доске, первый инструмент пока `board_id` NULL, `create_board` всегда переносит, чтение или правка другой существующей доски не меняет `board_id` и не ставит `openBoardId`. Тест T002 зелёный. Прежний `GET` без `boardId` и без `q` не менять.
+- [x] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` и `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt` создание принимает необязательную доску, список умеет фильтр по `board_id`. Поле схемы не добавлять.
+- [x] T004 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` провести привязку по таблице из `specs/015-assistant-board-sessions/data-model.md`: создание на доске, первый инструмент пока `board_id` NULL, `create_board` всегда переносит, чтение или правка другой существующей доски не меняет `board_id` и не ставит `openBoardId`. Тест T002 зелёный. Прежний `GET` без `boardId` и без `q` не менять.
 
-- [ ] T005 [P] [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: панели передана доска; список запрашивается с её `boardId`; «Новый диалог» шлёт этот `boardId`; поля поиска нет; сессия другой доски не рисуется.
+- [x] T005 [P] [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: панели передана доска; список запрашивается с её `boardId`; «Новый диалог» шлёт этот `boardId`; поля поиска нет; сессия другой доски не рисуется.
 
-- [ ] T006 [US1] В `frontend/src/App.tsx` передать открытую доску или пусто. В `frontend/src/AssistantPanel.tsx` на доске грузить только её полку и создавать диалог с этой доской. Тест T005 зелёный. Прежние тесты `frontend/src/AssistantPanel.test.tsx` не краснеют.
+- [x] T006 [US1] В `frontend/src/App.tsx` передать открытую доску или пусто. В `frontend/src/AssistantPanel.tsx` на доске грузить только её полку и создавать диалог с этой доской. Тест T005 зелёный. Прежние тесты `frontend/src/AssistantPanel.test.tsx` не краснеют.
 
 **Checkpoint**: на доске свои сессии, модель знает доску без названия в тексте
 
@@ -61,15 +61,15 @@
 
 ### Tests for User Story 2
 
-- [ ] T007 [P] [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: поиск находит заголовок и текст записи `user` / `assistant` / `tool`, не находит маркер и другую полку, не возвращает доску без допуска, пустой текст не возвращает диалоги, `q` вместе с `boardId` — 400. `snippet` не длиннее 80 знаков. Знаки `%` и `_` ищутся как сами знаки.
+- [x] T007 [P] [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: поиск находит заголовок и текст записи `user` / `assistant` / `tool`, не находит маркер и другую полку, не возвращает доску без допуска, пустой текст не возвращает диалоги, `q` вместе с `boardId` — 400. `snippet` не длиннее 80 знаков. Знаки `%` и `_` ищутся как сами знаки.
 
 ### Implementation for User Story 2
 
-- [ ] T008 [US2] В `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt`, `backend/src/main/kotlin/com/brello/application/AssistantService.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantResponses.kt` отдать поиск по контракту `specs/015-assistant-board-sessions/contracts/assistant-board-sessions.md`. Тест T007 зелёный.
+- [x] T008 [US2] В `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt`, `backend/src/main/kotlin/com/brello/application/AssistantService.kt`, `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantResponses.kt` отдать поиск по контракту `specs/015-assistant-board-sessions/contracts/assistant-board-sessions.md`. Тест T007 зелёный.
 
-- [ ] T009 [P] [US2] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: без доски пустое поле не показывает сессии; ввод ищет по открытой полке; «Перейти» с доской зовёт открытие доски и оставляет переписку; «Перейти» без доски доску не открывает; уход с доски прячет переписку.
+- [x] T009 [P] [US2] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: без доски пустое поле не показывает сессии; ввод ищет по открытой полке; «Перейти» с доской зовёт открытие доски и оставляет переписку; «Перейти» без доски доску не открывает; уход с доски прячет переписку.
 
-- [ ] T010 [US2] В `frontend/src/AssistantPanel.tsx` и `frontend/src/api.ts` режим поиска: подсказка вместо общего списка, строка с названием доски или «Без доски», куском и кнопкой «Перейти». Тест T009 зелёный.
+- [x] T010 [US2] В `frontend/src/AssistantPanel.tsx` и `frontend/src/api.ts` режим поиска: подсказка вместо общего списка, строка с названием доски или «Без доски», куском и кнопкой «Перейти». Тест T009 зелёный.
 
 **Checkpoint**: вне доски сессию можно найти и открыть вместе с доской
 
@@ -77,7 +77,7 @@
 
 ## Phase 5: Polish
 
-- [ ] T011 Сверить абзац панели в `UI.md` со шагами `specs/015-assistant-board-sessions/quickstart.md`.
+- [x] T011 Сверить абзац панели в `UI.md` со шагами `specs/015-assistant-board-sessions/quickstart.md`.
 
 ## Dependencies
 

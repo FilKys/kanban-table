@@ -1,5 +1,6 @@
 package com.brello.adapter.persistence
 
+import com.brello.application.AssistantSearchRow
 import com.brello.application.AssistantStore
 import com.brello.domain.AssistantDialog
 import com.brello.domain.AssistantEntry
@@ -16,22 +17,75 @@ import java.util.UUID
 class JdbcAssistantStore(
     private val jdbc: JdbcTemplate,
 ) : AssistantStore {
-    override fun createDialog(userId: UUID): AssistantDialog {
+    override fun createDialog(
+        userId: UUID,
+        boardId: UUID?,
+    ): AssistantDialog {
         val id = UUID.randomUUID()
-        jdbc.update("INSERT INTO assistant_dialogs (id, user_id) VALUES (?, ?)", id, userId)
+        jdbc.update("INSERT INTO assistant_dialogs (id, user_id, board_id) VALUES (?, ?, ?)", id, userId, boardId)
         return findDialog(id) ?: throw IllegalStateException("Диалог не найден после вставки")
     }
 
     override fun listDialogs(
         userId: UUID,
         status: DialogStatus,
+        boardId: UUID?,
     ): List<AssistantDialog> =
-        jdbc.query(
-            "$DIALOG_SELECT WHERE user_id = ? AND status = ? ORDER BY updated_at DESC, id",
-            DIALOG_MAPPER,
-            userId,
-            status.value,
-        )
+        if (boardId == null) {
+            jdbc.query(
+                "$DIALOG_SELECT WHERE user_id = ? AND status = ? ORDER BY updated_at DESC, id",
+                DIALOG_MAPPER,
+                userId,
+                status.value,
+            )
+        } else {
+            jdbc.query(
+                "$DIALOG_SELECT WHERE user_id = ? AND status = ? AND board_id = ? ORDER BY updated_at DESC, id",
+                DIALOG_MAPPER,
+                userId,
+                status.value,
+                boardId,
+            )
+        }
+
+    override fun searchDialogs(
+        userId: UUID,
+        status: DialogStatus,
+        query: String,
+    ): List<AssistantSearchRow> {
+        val pattern = likePattern(query)
+        val found =
+            jdbc.query(
+                SEARCH_SELECT,
+                SEARCH_MAPPER,
+                pattern,
+                pattern,
+                pattern,
+                pattern,
+                userId,
+                status.value,
+                pattern,
+                pattern,
+                pattern,
+                userId,
+                userId,
+            )
+        return found.map { row ->
+            AssistantSearchRow(
+                dialogId = row.dialogId,
+                title = row.title,
+                status = row.status,
+                boardId = row.boardId,
+                boardName = row.boardName,
+                snippet =
+                    if (row.titleMatched) {
+                        row.title.take(SNIPPET_MAX)
+                    } else {
+                        snippet(query, row.matchedBody ?: row.title)
+                    },
+            )
+        }
+    }
 
     override fun findDialog(dialogId: UUID): AssistantDialog? =
         jdbc.query("$DIALOG_SELECT WHERE id = ?", DIALOG_MAPPER, dialogId).firstOrNull()
@@ -105,11 +159,82 @@ class JdbcAssistantStore(
         jdbc.query("$ENTRY_SELECT WHERE dialog_id = ? ORDER BY created_at, id", ENTRY_MAPPER, dialogId)
 
     private companion object {
+        /** Знаки LIKE-шаблона в запросе ищутся как сами знаки. */
+        fun likePattern(query: String): String = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+        /** Кусок текста не длиннее 80 знаков, содержащий совпадение. */
+        fun snippet(
+            query: String,
+            source: String,
+        ): String {
+            if (source.length <= SNIPPET_MAX) return source
+            val idx = source.lowercase().indexOf(query.lowercase())
+            if (idx < 0) return source.take(SNIPPET_MAX)
+            var start = (idx - SNIPPET_MAX / 4).coerceAtLeast(0)
+            val end = (start + SNIPPET_MAX).coerceAtMost(source.length)
+            start = (end - SNIPPET_MAX).coerceAtLeast(0)
+            return source.substring(start, end)
+        }
+
+        const val SNIPPET_MAX = 80
+
         const val DIALOG_SELECT =
             "SELECT id, user_id, title, status, board_id, summary, pending_action, prompt_tokens, created_at, updated_at " +
                 "FROM assistant_dialogs"
         const val ENTRY_SELECT =
             "SELECT id, dialog_id, kind, body, tool_name, tool_args, created_at FROM assistant_entries"
+
+        /**
+         * Совпал заголовок или текст записей человека, помощника и инструмента (у записи
+         * инструмента это её текст или аргументы с результатом); маркер и сводка не ищутся.
+         * Диалог с доской без допуска (не автор и не приглашённый) не входит.
+         */
+        val SEARCH_SELECT =
+            """
+            SELECT d.id, d.title, d.status, d.board_id, b.name AS board_name,
+                   d.title ILIKE ? AS title_matched,
+                   (SELECT CASE WHEN e.body ILIKE ? THEN e.body ELSE e.tool_args END
+                    FROM assistant_entries e
+                    WHERE e.dialog_id = d.id AND e.kind IN ('user', 'assistant', 'tool')
+                      AND (e.body ILIKE ? OR e.tool_args ILIKE ?)
+                    ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS matched_body
+            FROM assistant_dialogs d
+            LEFT JOIN boards b ON b.id = d.board_id
+            WHERE d.user_id = ? AND d.status = ?
+              AND (d.title ILIKE ?
+                   OR EXISTS (SELECT 1 FROM assistant_entries e2
+                              WHERE e2.dialog_id = d.id AND e2.kind IN ('user', 'assistant', 'tool')
+                                AND (e2.body ILIKE ? OR e2.tool_args ILIKE ?)))
+              AND (d.board_id IS NULL OR EXISTS (
+                    SELECT 1 FROM boards ab
+                    WHERE ab.id = d.board_id
+                      AND (ab.author_id = ? OR EXISTS (SELECT 1 FROM board_access ax WHERE ax.board_id = ab.id AND ax.user_id = ?))))
+            ORDER BY d.updated_at DESC, d.id
+            """.trimIndent()
+
+        /** Внутренняя строка выборки поиска: до вырезки куска. */
+        data class SearchRow(
+            val dialogId: UUID,
+            val title: String,
+            val status: String,
+            val boardId: UUID?,
+            val boardName: String?,
+            val titleMatched: Boolean,
+            val matchedBody: String?,
+        )
+
+        val SEARCH_MAPPER =
+            RowMapper { rs, _ ->
+                SearchRow(
+                    dialogId = rs.getObject("id", UUID::class.java),
+                    title = rs.getString("title"),
+                    status = rs.getString("status"),
+                    boardId = rs.getObject("board_id", UUID::class.java),
+                    boardName = rs.getString("board_name"),
+                    titleMatched = rs.getBoolean("title_matched"),
+                    matchedBody = rs.getString("matched_body"),
+                )
+            }
 
         val DIALOG_MAPPER =
             RowMapper { rs, _ ->
