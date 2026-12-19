@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * T003 (US1): HttpModelClient.loadedContextTokens() calls GET {origin}/api/v0/models
@@ -61,6 +62,45 @@ class HttpModelClientSpec : FreeSpec() {
         )
 
     init {
+        "with contextCacheSeconds > 0 the second loadedContextTokens() call is served from cache" {
+            val requests = AtomicInteger()
+            val created = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+            created.createContext("/api/v0/models") { exchange ->
+                requests.incrementAndGet()
+                serveModels(exchange)
+            }
+            created.executor =
+                Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, "models-stub-ttl").apply { isDaemon = true }
+                }
+            created.start()
+            try {
+                modelsBody =
+                    modelsBody(
+                        model(
+                            "id" to "stub",
+                            "state" to "loaded",
+                            "loaded_context_length" to 100000,
+                            "max_context_length" to 200000,
+                        ),
+                    )
+                val ttlClient =
+                    HttpModelClient(
+                        BrelloAiProperties(
+                            baseUrl = "http://127.0.0.1:${created.address.port}/v1",
+                            model = "stub",
+                            contextCacheSeconds = 30,
+                        ),
+                        json,
+                    )
+                ttlClient.loadedContextTokens() shouldBe 100000
+                ttlClient.loadedContextTokens() shouldBe 100000
+                requests.get() shouldBe 1
+            } finally {
+                created.stop(0)
+            }
+        }
+
         "a loaded model with the matching id reports loaded_context_length, not max_context_length" {
             startStub()
             try {
