@@ -37,7 +37,12 @@ class AssistantController(
     fun createDialog(
         @RequestBody(required = false) body: JsonNode?,
     ): ResponseEntity<AssistantDialogResponse> {
-        val boardId = body?.get("boardId")?.takeIf { it.isTextual }?.asText()?.let(UUID::fromString)
+        val boardId =
+            body
+                ?.get("boardId")
+                ?.takeIf { it.isTextual }
+                ?.asText()
+                ?.let(UUID::fromString)
         return ResponseEntity
             .status(HttpStatus.CREATED)
             .body(assistant.createDialog(caller(), boardId).toResponse())
