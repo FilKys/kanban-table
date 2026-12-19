@@ -45,6 +45,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
         System.setProperty("brello.ai.max-concurrent", "1")
         System.setProperty("brello.ai.queue-limit", "2")
         System.setProperty("brello.ai.model", "stub")
+        System.setProperty("brello.ai.context-cache-seconds", "0")
     }
 
     override suspend fun beforeSpec(spec: Spec) {
@@ -54,7 +55,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
 
     override suspend fun afterSpec(spec: Spec) {
         stub.stop()
-        listOf("base-url", "context-tokens", "max-concurrent", "queue-limit", "model")
+        listOf("base-url", "context-tokens", "max-concurrent", "queue-limit", "model", "context-cache-seconds")
             .forEach { System.clearProperty("brello.ai.$it") }
         super.afterSpec(spec)
     }
@@ -247,6 +248,101 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             bodies shouldNotContain "ранняя часть сжата"
         }
 
+        "the dialog reports the model window of 100000 as contextTokens" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(100000)
+            try {
+                send(dialogId, "большое окно")
+                val polls = pollUntilIdle(dialogId)
+
+                polls.last().node["contextTokens"].asInt() shouldBe 100000
+            } finally {
+                stub.reportContextTokens(null)
+            }
+        }
+
+        "without a model window the dialog falls back to the operator 16384" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(null)
+            try {
+                send(dialogId, "большое окно")
+                val polls = pollUntilIdle(dialogId)
+
+                polls.last().node["contextTokens"].asInt() shouldBe 16384
+            } finally {
+                stub.reportContextTokens(null)
+            }
+        }
+
+        "the models request is never logged at INFO" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(100000)
+            val logger = LoggerFactory.getLogger("com.brello.assistant") as Logger
+            val appender = ListAppender<ILoggingEvent>().also { it.start() }
+            logger.addAppender(appender)
+            try {
+                send(dialogId, "большое окно")
+                pollUntilIdle(dialogId)
+
+                val logged = appender.list.filter { it.level == Level.INFO }.joinToString("\n") { it.formattedMessage }
+                logged shouldNotContain "api/v0/models"
+                logged shouldNotContain "loaded_context_length"
+                // chat completion logging is unchanged
+                logged shouldContain "большое окно"
+            } finally {
+                logger.detachAppender(appender)
+                stub.reportContextTokens(null)
+            }
+        }
+
+        "a big model window does not stop a turn that is under 80 percent of it" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(100000)
+            try {
+                send(dialogId, "большое окно")
+                val polls = pollUntilIdle(dialogId)
+
+                val bodies = entries(polls.last()).map { it["body"].asText() }
+                bodies.any { it.contains("окно занято правилами") } shouldBe false
+                entries(polls.last()).none { it["kind"].asText() == "marker" } shouldBe true
+                bodies shouldNotContain "ранняя часть сжата"
+            } finally {
+                stub.reportContextTokens(null)
+            }
+        }
+
+        "at 80 percent of the big window with older turns the compaction marker appears" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(100000)
+            try {
+                // 81000 >= 80% of 100000; turns 1..3 stay verbatim, turn 4 crosses the threshold
+                for (n in 1..4) {
+                    send(dialogId, "полное большое окно $n")
+                    pollUntilIdle(dialogId)
+                }
+                val polls = pollUntilIdle(dialogId, capSeconds = 30)
+
+                entries(polls.last()).filter { it["kind"].asText() == "marker" }.isNotEmpty() shouldBe true
+            } finally {
+                stub.reportContextTokens(null)
+            }
+        }
+
+        "with a null model window the old 16384 threshold still stops the turn" {
+            val dialogId = createDialog()
+            stub.reportContextTokens(null)
+            try {
+                send(dialogId, "пустое окно")
+                val polls = pollUntilIdle(dialogId)
+
+                val bodies = entries(polls.last()).map { it["body"].asText() }
+                bodies.any { it.contains("окно занято правилами") } shouldBe true
+                entries(polls.last()).none { it["kind"].asText() == "marker" } shouldBe true
+            } finally {
+                stub.reportContextTokens(null)
+            }
+        }
+
         "a second message waits in the queue while the first turn runs" {
             val first = createDialog()
             val second = createDialog()
@@ -333,12 +429,41 @@ class AssistantTurnSpec : BrelloHttpSpec() {
         @Volatile
         var hold: CountDownLatch? = null
 
+        /**
+         * Body served for GET /api/v0/models. Null (the default) answers 404, so the
+         * client resolves no model window and every existing test keeps the old
+         * 16384 semantics. Non-null is a JSON models list reporting loaded_context_length.
+         */
+        @Volatile
+        var modelsBody: String? = null
+
+        /** Flip the stub into reporting a model window (or back to 404 with null). */
+        fun reportContextTokens(tokens: Int?) {
+            modelsBody =
+                tokens?.let {
+                    json.writeValueAsString(
+                        mapOf(
+                            "data" to
+                                listOf(
+                                    mapOf(
+                                        "id" to "stub",
+                                        "state" to "loaded",
+                                        "loaded_context_length" to it,
+                                        "max_context_length" to 200000,
+                                    ),
+                                ),
+                        ),
+                    )
+                }
+        }
+
         fun start() {
             var attempts = 0
             while (true) {
                 try {
                     val created = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0)
                     created.createContext("/v1/chat/completions") { exchange -> handle(exchange) }
+                    created.createContext("/api/v0/models") { exchange -> serveModels(exchange) }
                     created.executor =
                         Executors.newCachedThreadPool { runnable -> Thread(runnable, "assistant-stub").apply { isDaemon = true } }
                     created.start()
@@ -364,6 +489,22 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             val compactAt = seen.indexOfFirst { it.compact }
             if (compactAt < 0) return null
             return seen.drop(compactAt + 1).firstOrNull { !it.compact }
+        }
+
+        private fun serveModels(exchange: HttpExchange) {
+            try {
+                val body = modelsBody
+                if (body == null) {
+                    exchange.sendResponseHeaders(404, -1)
+                } else {
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+            } finally {
+                exchange.close()
+            }
         }
 
         private fun handle(exchange: HttpExchange) {
@@ -410,6 +551,8 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                     hold?.await(30, TimeUnit.SECONDS)
                     text("Принято.")
                 }
+                userText.contains("полное большое окно") -> text("ок", promptTokens = 81000)
+                userText.contains("большое окно") -> text("ок", promptTokens = 14000)
                 userText.contains("заполни окно") -> text("ок", promptTokens = 14000)
                 userText.contains("пустое окно") && userTurns == 1 -> text("стоп", promptTokens = 14000)
                 userText.contains("Создай доску test-test") -> createBoardScript(toolResult)

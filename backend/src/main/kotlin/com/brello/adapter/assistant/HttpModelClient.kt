@@ -27,6 +27,12 @@ class HttpModelClient(
 ) : ModelClient {
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
+    @Volatile
+    private var cachedContextTokens: Int? = null
+
+    @Volatile
+    private var cachedAtNanos: Long = 0L
+
     override fun isReachable(): Boolean =
         runCatching {
             val uri = URI.create(properties.baseUrl)
@@ -55,6 +61,42 @@ class HttpModelClient(
         }
         return parse(response.body())
     }
+
+    /** Окно посылки из GET {origin}/api/v0/models; любые неудачи дают null. Результат кэшируется на contextCacheSeconds. */
+    override fun loadedContextTokens(): Int? {
+        val ttlNanos = properties.contextCacheSeconds * 1_000_000_000L
+        if (ttlNanos <= 0) return fetchLoadedContextTokens()
+        val cached = cachedContextTokens
+        val at = cachedAtNanos
+        if (cached != null || at != 0L) {
+            if (System.nanoTime() - at < ttlNanos) return cached
+        }
+        val fresh = fetchLoadedContextTokens()
+        cachedContextTokens = fresh
+        cachedAtNanos = System.nanoTime()
+        return fresh
+    }
+
+    /** Один запрос к /api/v0/models; не бросает исключений. */
+    private fun fetchLoadedContextTokens(): Int? =
+        runCatching {
+            val origin = properties.baseUrl.trimEnd('/').removeSuffix("/v1")
+            val request =
+                HttpRequest
+                    .newBuilder(URI.create(origin + MODELS_PATH))
+                    .timeout(Duration.ofSeconds(MODELS_TIMEOUT_SECONDS))
+                    .GET()
+                    .build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            if (response.statusCode() !in HTTP_OK_RANGE) return null
+            val data = json.readTree(response.body())?.path("data") ?: return null
+            if (data.isMissingNode || !data.isArray) return null
+            data
+                .firstOrNull { it.path("id").asText("") == properties.model && it.path("state").asText("") == "loaded" }
+                ?.path("loaded_context_length")
+                ?.takeIf { it.isNumber && it.asInt() > 0 }
+                ?.asInt()
+        }.getOrNull()
 
     private fun post(
         body: String,
@@ -175,6 +217,8 @@ class HttpModelClient(
         const val HTTPS_PORT = 443
         const val HTTP_BAD_REQUEST = 400
         const val REQUEST_TIMEOUT_MINUTES = 5L
+        const val MODELS_PATH = "/api/v0/models"
+        const val MODELS_TIMEOUT_SECONDS = 10L
         val HTTP_OK_RANGE = 200..299
     }
 }

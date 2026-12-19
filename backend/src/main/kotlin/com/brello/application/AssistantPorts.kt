@@ -127,6 +127,9 @@ interface ModelClient {
         request: ModelRequest,
         onWire: (direction: String, body: String) -> Unit,
     ): ModelReply
+
+    /** Окно посылки загруженной модели; null — модель не сообщила. Ноль и отрицательное окном не считаются. */
+    fun loadedContextTokens(): Int?
 }
 
 /** Привязка записи журнала к диалогу, человеку и ходу. */
