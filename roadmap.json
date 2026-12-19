@@ -97,6 +97,13 @@
       "status": "planned",
       "spec": "016",
       "slug": "model-context-window"
+    },
+    {
+      "title": "Панель помощника",
+      "description": "Панель помощника",
+      "status": "planned",
+      "spec": "017",
+      "slug": "assistant-chat"
     }
   ]
 }
