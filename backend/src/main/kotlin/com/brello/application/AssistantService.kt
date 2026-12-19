@@ -160,7 +160,7 @@ class AssistantService(
             entries = store.listEntries(dialog.id),
             turn = turn,
             openBoardId = if (takeOpenBoard) openBoards.remove(dialog.id) else openBoards[dialog.id],
-            contextTokens = settings.contextTokens,
+            contextTokens = model.loadedContextTokens() ?: settings.contextTokens,
         )
 
     private fun isConfirmation(text: String): Boolean = text.trim().equals(CONFIRM_WORD, ignoreCase = true)
@@ -328,7 +328,8 @@ class AssistantService(
         context: LogContext,
     ) {
         val dialog = store.findDialog(dialogId) ?: return
-        if (!AssistantRules.windowFull(dialog.promptTokens, settings.contextTokens)) return
+        val window = model.loadedContextTokens() ?: settings.contextTokens
+        if (!AssistantRules.windowFull(dialog.promptTokens, window)) return
         val entries = store.listEntries(dialogId)
         if (entries.count { it.kind == EntryKind.USER } > AssistantRules.VERBATIM_TURNS) {
             compact(dialog, entries, context)

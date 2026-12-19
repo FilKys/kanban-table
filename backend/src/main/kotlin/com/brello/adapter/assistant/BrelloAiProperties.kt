@@ -10,4 +10,6 @@ data class BrelloAiProperties(
     val maxConcurrent: Int = 1,
     val queueLimit: Int = 8,
     val contextTokens: Int = 16384,
+    /** TTL кэша окна загруженной модели в секундах; 0 или меньше — кэша нет. */
+    val contextCacheSeconds: Long = 30,
 )

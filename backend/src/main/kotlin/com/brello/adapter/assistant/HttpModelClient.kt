@@ -27,6 +27,19 @@ class HttpModelClient(
 ) : ModelClient {
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
+    // Отдельный клиент для GET /models: короткий connect-таймаут, чтобы не делить долгий чатовый клиент с быстрым опросом.
+    private val modelsClient: HttpClient =
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(MODELS_CONNECT_TIMEOUT_SECONDS)).build()
+
+    // Неизменяемый холдер кэша: читатель видит пару (метка времени, значение) целиком, без разрыва.
+    private data class CachedContext(
+        val atNanos: Long,
+        val tokens: Int?,
+    )
+
+    @Volatile
+    private var cachedContext: CachedContext? = null
+
     override fun isReachable(): Boolean =
         runCatching {
             val uri = URI.create(properties.baseUrl)
@@ -55,6 +68,41 @@ class HttpModelClient(
         }
         return parse(response.body())
     }
+
+    /** Окно посылки из GET {origin}/api/v0/models; любые неудачи дают null. Результат кэшируется на contextCacheSeconds. */
+    override fun loadedContextTokens(): Int? {
+        val ttlNanos = properties.contextCacheSeconds * 1_000_000_000L
+        if (ttlNanos <= 0) return fetchLoadedContextTokens()
+        val cached = cachedContext
+        if (cached != null && System.nanoTime() - cached.atNanos < ttlNanos) return cached.tokens
+        val fresh = fetchLoadedContextTokens()
+        cachedContext = CachedContext(atNanos = System.nanoTime(), tokens = fresh)
+        return fresh
+    }
+
+    /** Один запрос к /api/v0/models; не бросает исключений. */
+    private fun fetchLoadedContextTokens(): Int? =
+        runCatching {
+            val origin = properties.baseUrl.trimEnd('/').removeSuffix("/v1")
+            val request =
+                HttpRequest
+                    .newBuilder(URI.create(origin + MODELS_PATH))
+                    .timeout(Duration.ofSeconds(MODELS_TIMEOUT_SECONDS))
+                    .GET()
+                    .build()
+            val response = modelsClient.send(request, HttpResponse.BodyHandlers.ofString())
+            if (response.statusCode() !in HTTP_OK_RANGE) return null
+            val data = json.readTree(response.body())?.path("data") ?: return null
+            if (data.isMissingNode || !data.isArray) return null
+            data
+                .firstOrNull { it.path("id").asText("") == properties.model && it.path("state").asText("") == "loaded" }
+                ?.path("loaded_context_length")
+                ?.takeIf { it.isIntegralNumber && it.canConvertToInt() && it.intValue() > 0 }
+                ?.intValue()
+        }.onFailure { cause ->
+            // Прерывание не глотаем: восстанавливаем флаг, но наружу всё равно null.
+            if (cause is InterruptedException) Thread.currentThread().interrupt()
+        }.getOrNull()
 
     private fun post(
         body: String,
@@ -175,6 +223,9 @@ class HttpModelClient(
         const val HTTPS_PORT = 443
         const val HTTP_BAD_REQUEST = 400
         const val REQUEST_TIMEOUT_MINUTES = 5L
+        const val MODELS_PATH = "/api/v0/models"
+        const val MODELS_CONNECT_TIMEOUT_SECONDS = 2L
+        const val MODELS_TIMEOUT_SECONDS = 3L
         val HTTP_OK_RANGE = 200..299
     }
 }

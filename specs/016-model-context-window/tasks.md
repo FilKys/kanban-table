@@ -18,7 +18,7 @@
 
 **Purpose**: новых библиотек нет. Запас `BRELLO_AI_CONTEXT_TOKENS` уже в yaml.
 
-- [ ] T001 Оставить `brello.ai.context-tokens` запасным в `backend/src/main/resources/application.yaml`. Не удалять ключ из `docker-compose.yml`.
+- [x] T001 Оставить `brello.ai.context-tokens` запасным в `backend/src/main/resources/application.yaml`. Не удалять ключ из `docker-compose.yml`.
 
 ---
 
@@ -26,7 +26,7 @@
 
 **Purpose**: порт умеет сказать окно или null.
 
-- [ ] T002 Добавить `loadedContextTokens(): Int?` в `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` у `ModelClient`. Ноль и отрицательное не считать окном.
+- [x] T002 Добавить `loadedContextTokens(): Int?` в `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` у `ModelClient`. Ноль и отрицательное не считать окном.
 
 **Checkpoint**: можно писать красные тесты историй
 
@@ -40,13 +40,13 @@
 
 ### Tests for User Story 1
 
-- [ ] T003 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/assistant/HttpModelClientSpec.kt`: `GET /api/v0/models` отдаёт `loaded_context_length` выбранной loaded-модели; `max_context_length` не берётся; 404, пустой список, не loaded и неположительное число дают null.
-- [ ] T004 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: заглушка модели отдаёт 100000 — `GET` диалога содержит `contextTokens` 100000; заглушка null — 16384. Запрос окна в журнал `com.brello.assistant` не пишется.
+- [x] T003 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/assistant/HttpModelClientSpec.kt`: `GET /api/v0/models` отдаёт `loaded_context_length` выбранной loaded-модели; `max_context_length` не берётся; 404, пустой список, не loaded и неположительное число дают null.
+- [x] T004 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: заглушка модели отдаёт 100000 — `GET` диалога содержит `contextTokens` 100000; заглушка null — 16384. Запрос окна в журнал `com.brello.assistant` не пишется.
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] В `backend/src/main/kotlin/com/brello/adapter/assistant/HttpModelClient.kt` вызвать `GET {origin}/api/v0/models`, взять `loaded_context_length` у `id == brello.ai.model` и `state == loaded`, кэш 30 секунд. Тест T003 зелёный. `PromptLog` не звать.
-- [ ] T006 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` в `view` подставлять `loadedContextTokens()` иначе `settings.contextTokens`. Тест T004 зелёный. `frontend/src/AssistantPanel.tsx` не менять.
+- [x] T005 [US1] В `backend/src/main/kotlin/com/brello/adapter/assistant/HttpModelClient.kt` вызвать `GET {origin}/api/v0/models`, взять `loaded_context_length` у `id == brello.ai.model` и `state == loaded`, кэш 30 секунд. Тест T003 зелёный. `PromptLog` не звать.
+- [x] T006 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` в `view` подставлять `loadedContextTokens()` иначе `settings.contextTokens`. Тест T004 зелёный. `frontend/src/AssistantPanel.tsx` не менять.
 
 **Checkpoint**: шкала показывает окно модели
 
@@ -60,11 +60,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T007 [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: окно модели 100000, `promptTokens` выше 80% от 16384 и ниже 80% от 100000 — маркера сжатия нет; на 80% от 100000 при хвосте из трёх ходов — маркер «ранняя часть сжата»; при null окна порог от 16384.
+- [x] T007 [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: окно модели 100000, `promptTokens` выше 80% от 16384 и ниже 80% от 100000 — маркера сжатия нет; на 80% от 100000 при хвосте из трёх ходов — маркер «ранняя часть сжата»; при null окна порог от 16384.
 
 ### Implementation for User Story 2
 
-- [ ] T008 [US2] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` в `checkWindow` считать `windowFull` от резолвнутого предела, как в `specs/016-model-context-window/data-model.md`. Тест T007 зелёный. Формулу в `backend/src/main/kotlin/com/brello/domain/Assistant.kt` не менять, менять только аргумент.
+- [x] T008 [US2] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` в `checkWindow` считать `windowFull` от резолвнутого предела, как в `specs/016-model-context-window/data-model.md`. Тест T007 зелёный. Формулу в `backend/src/main/kotlin/com/brello/domain/Assistant.kt` не менять, менять только аргумент.
 
 **Checkpoint**: сжатие не срабатывает на старом 16384, если модель больше
 
@@ -72,7 +72,7 @@
 
 ## Phase 5: Polish
 
-- [ ] T009 Сверить шаги `specs/016-model-context-window/quickstart.md` с смыслом `contextTokens` в `specs/016-model-context-window/contracts/assistant-context.md`.
+- [x] T009 Сверить шаги `specs/016-model-context-window/quickstart.md` с смыслом `contextTokens` в `specs/016-model-context-window/contracts/assistant-context.md`.
 
 ## Dependencies
 
