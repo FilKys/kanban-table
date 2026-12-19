@@ -3,6 +3,8 @@ package com.brello.adapter.rest
 import com.brello.adapter.persistence.BrelloUser
 import com.brello.application.AssistantService
 import com.brello.application.Caller
+import com.brello.application.ModelUnavailableException
+import com.brello.application.TurnRejectedException
 import com.brello.application.ValidationException
 import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.http.HttpStatus
@@ -36,16 +38,35 @@ class AssistantController(
     @PostMapping("/api/assistant/dialogs")
     fun createDialog(
         @RequestBody(required = false) body: JsonNode?,
-    ): ResponseEntity<AssistantDialogResponse> {
+    ): ResponseEntity<Any> {
+        val boardIdNode = body?.get("boardId")
         val boardId =
-            body
-                ?.get("boardId")
-                ?.takeIf { it.isTextual }
-                ?.asText()
-                ?.let(UUID::fromString)
-        return ResponseEntity
-            .status(HttpStatus.CREATED)
-            .body(assistant.createDialog(caller(), boardId).toResponse())
+            when {
+                boardIdNode == null || boardIdNode.isNull -> null
+                !boardIdNode.isTextual -> throw ValidationException("Поле boardId должно быть строкой")
+                else -> try {
+                    UUID.fromString(boardIdNode.asText())
+                } catch (e: IllegalArgumentException) {
+                    throw ValidationException("Поле boardId должно быть uuid")
+                }
+            }
+        // Без поля text — пустой диалог; явный null или не-строка — ошибка, как в postMessage.
+        val textNode = body?.get("text")
+        val text =
+            when {
+                textNode == null -> null
+                textNode.isNull || !textNode.isTextual -> throw ValidationException("Поле text обязательно")
+                else -> textNode.asText()
+            }
+        return try {
+            ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(assistant.createDialog(caller(), boardId, text).toResponse())
+        } catch (e: ModelUnavailableException) {
+            ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ApiError(e.message))
+        } catch (e: TurnRejectedException) {
+            ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(ApiError(e.message))
+        }
     }
 
     @GetMapping("/api/assistant/dialogs/{dialogId}")

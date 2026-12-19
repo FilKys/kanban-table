@@ -36,15 +36,15 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [P] [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: «Новый диалог» не вызывает `POST /api/assistant/dialogs`, показывает поле и «Вернуться», прячет список; «Вернуться», закрытие панели и повторное открытие не добавляют сессию; пробелы не уходят на сервер; на черновике нет «В архив»; первая фраза шлёт `POST /api/assistant/dialogs` с `text` и `boardId` доски нажатия, даже если до отправки открыта другая доска; после 201 реплика видна.
-- [ ] T002 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `POST /api/assistant/dialogs` с непустым `text` отвечает 201, в теле есть реплика человека, заголовок — начало этой реплики, `boardId` — доска запроса. Пустой или пробельный `text` — 400 «Текст сообщения не может быть пустым», новой строки нет. Пустой `POST` без `text` в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantDialogSpec.kt` по-прежнему создаёт пустой диалог.
+- [x] T001 [P] [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: «Новый диалог» не вызывает `POST /api/assistant/dialogs`, показывает поле и «Вернуться», прячет список; «Вернуться», закрытие панели и повторное открытие не добавляют сессию; пробелы не уходят на сервер; на черновике нет «В архив»; первая фраза шлёт `POST /api/assistant/dialogs` с `text` и `boardId` доски нажатия, даже если до отправки открыта другая доска; после 201 реплика видна.
+- [x] T002 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `POST /api/assistant/dialogs` с непустым `text` отвечает 201, в теле есть реплика человека, заголовок — начало этой реплики, `boardId` — доска запроса. Пустой или пробельный `text` — 400 «Текст сообщения не может быть пустым», новой строки нет. Пустой `POST` без `text` в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantDialogSpec.kt` по-прежнему создаёт пустой диалог.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` добавить метод старта: id задаёт вызывающий, вместе пишутся строка диалога, реплика `user` и заголовок, пока он пуст. Непустой текст обязателен, чтобы появилась строка. Реплика `user` не пишется без строки диалога, и строка не фиксируется без этой реплики.
-- [ ] T004 [US1] В `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt` выполнить этот метод одной транзакцией. `board_id` — доска нажатия или NULL. Метод возвращается только после фиксации обеих записей.
-- [ ] T005 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` принять необязательный `text`. Нет поля — прежний пустой диалог. Пустой или пробельный `text` — 400, строки нет. Иначе допуск: человек автор или есть допуск, иначе 404 «Доска не найдена» и строки нет. Успех — 201 с уже записанной репликой. `gate.start` вызывать после возврата из транзакции хранилища. Тест T002 зелёный.
-- [ ] T006 [P] [US1] В `frontend/src/AssistantPanel.tsx` «Новый диалог» держит черновик с доской нажатия и не зовёт сервер. «Вернуться», размонтирование и уход на список досок черновик забывают. Переход на другую доску черновик не закрывает и доску не меняет. Первая непустая отправка — `POST /api/assistant/dialogs`. На черновике нет «В архив» и «Вернуть». Шкала берёт предел уже загруженной сессии; нет сессии — чисел нет до успешного ответа. Тест T001 зелёный.
+- [x] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantPorts.kt` добавить метод старта: id задаёт вызывающий, вместе пишутся строка диалога, реплика `user` и заголовок, пока он пуст. Непустой текст обязателен, чтобы появилась строка. Реплика `user` не пишется без строки диалога, и строка не фиксируется без этой реплики.
+- [x] T004 [US1] В `backend/src/main/kotlin/com/brello/adapter/persistence/JdbcAssistantStore.kt` выполнить этот метод одной транзакцией. `board_id` — доска нажатия или NULL. Метод возвращается только после фиксации обеих записей.
+- [x] T005 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` и `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` принять необязательный `text`. Нет поля — прежний пустой диалог. Пустой или пробельный `text` — 400, строки нет. Иначе допуск: человек автор или есть допуск, иначе 404 «Доска не найдена» и строки нет. Успех — 201 с уже записанной репликой. `gate.start` вызывать после возврата из транзакции хранилища. Тест T002 зелёный.
+- [x] T006 [P] [US1] В `frontend/src/AssistantPanel.tsx` «Новый диалог» держит черновик с доской нажатия и не зовёт сервер. «Вернуться» и размонтирование черновик забывают. Переход на другую доску черновик не закрывает и доску не меняет. Первая непустая отправка — `POST /api/assistant/dialogs`. На черновике нет «В архив» и «Вернуть». Шкала берёт предел уже загруженной сессии; нет сессии — чисел нет до успешного ответа. Тест T001 зелёный.
 
 **Checkpoint**: брошенный черновик в списке не появляется, первая фраза начинает диалог на доске нажатия
 
@@ -58,12 +58,12 @@
 
 ### Tests for User Story 2
 
-- [ ] T007 [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `POST` с непустым `text` при недоступной модели — 503 `{"message":"Модель недоступна"}`, строки нет, следующий ход место получает. При полной очереди — 429 `{"message":"Запрос отклонён"}`, строки нет.
+- [x] T007 [US2] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `POST` с непустым `text` при недоступной модели — 503 `{"message":"Модель недоступна"}`, строки нет, следующий ход место получает. При полной очереди — 429 `{"message":"Запрос отклонён"}`, строки нет.
 
 ### Implementation for User Story 2
 
-- [ ] T008 [P] [US2] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` проверить модель до `admit`. Недоступная модель место не занимает и строку не пишет. `admit` с отказом тоже строку не пишет. В `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` отдать 503 и 429 с текстами из контракта `specs/020-assistant-unstarted-dialog/contracts/assistant-unstarted-dialog.md`. Тест T007 зелёный.
-- [ ] T009 [P] [US2] В `frontend/src/AssistantPanel.tsx` на 503 и 429 оставить черновик и текст и показать баннеры «Модель недоступна» и «Запрос отклонён». Успешная отправка после отказа начинает диалог.
+- [x] T008 [P] [US2] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` проверить модель до `admit`. Недоступная модель место не занимает и строку не пишет. `admit` с отказом тоже строку не пишет. В `backend/src/main/kotlin/com/brello/adapter/rest/AssistantController.kt` отдать 503 и 429 с текстами из контракта `specs/020-assistant-unstarted-dialog/contracts/assistant-unstarted-dialog.md`. Тест T007 зелёный.
+- [x] T009 [P] [US2] В `frontend/src/AssistantPanel.tsx` на 503 и 429 оставить черновик и текст и показать баннеры «Модель недоступна» и «Запрос отклонён». Успешная отправка после отказа начинает диалог.
 
 **Checkpoint**: отказ на первом сообщении список не пополняет
 
@@ -71,8 +71,8 @@
 
 ## Phase 5: Polish
 
-- [ ] T010 [P] Дописать в `UI.md`, что «Новый диалог» без отправленного сообщения сессию не оставляет и «В архив» на этом экране нет.
-- [ ] T011 Пройти `specs/020-assistant-unstarted-dialog/quickstart.md` и поправить только расхождение текста с `specs/020-assistant-unstarted-dialog/spec.md`.
+- [x] T010 [P] Дописать в `UI.md`, что «Новый диалог» без отправленного сообщения сессию не оставляет и «В архив» на этом экране нет.
+- [x] T011 Пройти `specs/020-assistant-unstarted-dialog/quickstart.md` и поправить только расхождение текста с `specs/020-assistant-unstarted-dialog/spec.md`.
 
 ---
 

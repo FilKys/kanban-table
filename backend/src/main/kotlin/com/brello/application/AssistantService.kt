@@ -61,14 +61,36 @@ class AssistantService(
 
     /**
      * Диалог без доски или сразу привязанный к доске с допуском человека;
-     * без допуска доска выглядит несуществующей.
+     * без допуска доска выглядит несуществующей. С непустым [text] реплика человека
+     * пишется вместе со строкой диалога, и ход начинается сразу.
      */
     fun createDialog(
         caller: Caller,
         boardId: UUID? = null,
+        text: String? = null,
     ): DialogView {
+        if (text != null && text.isBlank()) throw ValidationException("Текст сообщения не может быть пустым")
         if (boardId != null && !boards.hasAccess(boardId, caller.id)) throw NotFoundException("Доска не найдена")
-        return view(store.createDialog(caller.id, boardId))
+        if (text == null) return view(store.createDialog(caller.id, boardId))
+
+        val id = UUID.randomUUID()
+        if (!model.isReachable()) throw ModelUnavailableException("Модель недоступна")
+        val admission = gate.admit(id)
+        if (admission.state == TurnState.REJECTED) throw TurnRejectedException("Запрос отклонён")
+        try {
+            store.startDialog(
+                id = id,
+                userId = caller.id,
+                boardId = boardId,
+                text = text,
+                title = text.trim().take(AssistantRules.TITLE_MAX),
+            )
+        } catch (e: Exception) {
+            gate.abandon(id)
+            throw e
+        }
+        gate.start(id) { runTurn(caller, id, confirm = false) }
+        return view(store.findDialog(id) ?: throw NotFoundException("Диалог не найден"), turn = admission)
     }
 
     fun listDialogs(

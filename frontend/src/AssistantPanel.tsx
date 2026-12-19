@@ -46,6 +46,8 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   const [listVersion, setListVersion] = useState(0)
   const [openId, setOpenId] = useState<string | null>(null)
   const [detail, setDetail] = useState<AssistantDialog | null>(null)
+  // Черновик неначатого диалога: доска нажатия «Новый диалог» (null — со списка досок).
+  const [draft, setDraft] = useState<{ boardId: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -53,6 +55,7 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   const messageFieldRef = useRef<HTMLTextAreaElement | null>(null)
   const openIdRef = useRef<string | null>(null)
   const detailRef = useRef<AssistantDialog | null>(null)
+  const draftRef = useRef<{ boardId: string | null } | null>(null)
   const shownBoardRef = useRef<string | null>(null)
   const onOpenBoardRef = useRef(onOpenBoard)
   const prevBoardRef = useRef(boardId)
@@ -64,6 +67,10 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   useEffect(() => {
     detailRef.current = detail
   }, [detail])
+
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
 
   // Доска, которую открыл помощник, показывается один раз на значение openBoardId.
   const showBoardOf = useCallback((next: AssistantDialog) => {
@@ -103,13 +110,15 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
 
   // Уход с доски на список досок прячет открытую переписку и возвращает список сессий.
   // Вход со списка досок на доску при открытой переписке закрывает её, кроме сессии,
-  // уже привязанной к этой доске.
+  // уже привязанной к этой доске. Черновик переживает смену доски: привязка фиксирована
+  // доской нажатия «Новый диалог», и смена доски страницы её не меняет.
   useEffect(() => {
     const prev = prevBoardRef.current
     prevBoardRef.current = boardId
     const leavingBoard = prev !== undefined && boardId === undefined
     const enteringBoard = prev === undefined && boardId !== undefined
     if (!leavingBoard && !enteringBoard) return
+    if (draftRef.current !== null) return // черновик не закрывается и доску страницы не меняет
     const opened = detailRef.current
     if (enteringBoard && opened !== null && openIdRef.current !== null) {
       if (opened.boardId === boardId) return // сессия уже на этой доске (например, создала её Брелло)
@@ -181,23 +190,12 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     }
   }
 
-  async function createDialog() {
+  // «Новый диалог» открывает черновик: только локальное состояние, сервера пока нет.
+  // Сессия появится с первой непустой отправкой и привяжется к доске нажатия.
+  function createDialog() {
     setError(null)
-    try {
-      const created = await apiSendJson<AssistantDialog>(
-        'POST',
-        '/api/assistant/dialogs',
-        boardId === undefined ? undefined : { boardId },
-      )
-      setTab('active')
-      setListVersion((version) => version + 1)
-      openIdRef.current = created.id
-      shownBoardRef.current = null
-      setOpenId(created.id)
-      setDetail(created)
-    } catch (failure) {
-      setError(errorMessage(failure))
-    }
+    setTab('active')
+    setDraft({ boardId: boardId ?? null })
   }
 
   async function moveDialog(dialog: AssistantDialog, action: 'archive' | 'restore') {
@@ -216,7 +214,41 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
 
   async function send() {
     const trimmed = text.trim()
-    if (trimmed === '' || detail === null || sending) return
+    if (trimmed === '' || sending) return
+    if (draft !== null) {
+      // Первая фраза неначатого диалога: одним POST создаётся сессия с репликой,
+      // привязанная к доске нажатия «Новый диалог» (со списка досок — без boardId).
+      setSending(true)
+      setError(null)
+      // Черновик запоминается самим объектом: каждый «Новый диалог» создаёт новый,
+      // поэтому сравнение по объекту различает черновики даже на одной доске.
+      const sentDraft = draft
+      try {
+        const body = sentDraft.boardId === null ? { text: trimmed } : { text: trimmed, boardId: sentDraft.boardId }
+        const created = await apiSendJson<AssistantDialog>('POST', '/api/assistant/dialogs', body)
+        // Диалог сервер уже создал: список обновляется при любом успешном ответе,
+        // даже если человек за время запроса ушёл из черновика.
+        setListVersion((version) => version + 1)
+        // Результат применяется, только пока открыт тот же черновик (тот же объект):
+        // уход из него («Вернуться», снова «Новый диалог») за время запроса игнорирует его.
+        if (draftRef.current === sentDraft) {
+          setText((current) => (current.trim() === trimmed ? '' : current))
+          setDraft(null)
+          setTab('active')
+          openIdRef.current = created.id
+          shownBoardRef.current = null
+          setOpenId(created.id)
+          setDetail(created)
+        }
+      } catch (failure) {
+        // Отказ брошенного за время запроса черновика не показывает над списком.
+        if (draftRef.current === sentDraft) setError(errorMessage(failure))
+      } finally {
+        setSending(false)
+      }
+      return
+    }
+    if (detail === null) return
     setSending(true)
     setError(null)
     try {
@@ -232,7 +264,11 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     }
   }
 
-  const fill = detail === null || detail.contextTokens <= 0 ? 0 : Math.min(100, (detail.promptTokens / detail.contextTokens) * 100)
+  // Шкала: у открытой сессии её числа; на черновике предел — из уже загруженной сессии,
+  // а заполнение нулевое: текст ещё не отправлен. Без сессий чисел нет до успешного ответа.
+  const meterDialog =
+    detail ?? (draft !== null && dialogs !== null && dialogs.length > 0 ? { ...dialogs[0], promptTokens: 0 } : null)
+  const fill = meterDialog === null || meterDialog.contextTokens <= 0 ? 0 : Math.min(100, (meterDialog.promptTokens / meterDialog.contextTokens) * 100)
 
   // Поле сообщения растёт вместе с текстом до потолка 160px, дальше текст листается внутри поля.
   useEffect(() => {
@@ -242,14 +278,70 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     field.style.height = `${Math.min(160, field.scrollHeight)}px`
   }, [text])
 
-  const dialogOpen = openId !== null
+  const dialogOpen = openId !== null || draft !== null
 
   function backToList() {
+    // Уход из черновика стирает и набранный, но не отправленный текст; из начатого
+    // диалога возврат поле не трогает.
+    if (draftRef.current !== null) setText('')
     openIdRef.current = null
     setOpenId(null)
     setDetail(null)
+    setDraft(null)
     setError(null)
   }
+
+  const meter =
+    meterDialog !== null && (
+      <>
+        <div
+          className="assistant-meter"
+          role="meter"
+          aria-label="Заполнение окна"
+          aria-valuemin={0}
+          aria-valuemax={meterDialog.contextTokens}
+          aria-valuenow={meterDialog.promptTokens}
+        >
+          <span className="assistant-meter-fill" style={{ width: `${fill}%` }} />
+        </div>
+        <p className="assistant-meter-text">{`${formatTokens(meterDialog.promptTokens)} / ${formatTokens(meterDialog.contextTokens)}`}</p>
+      </>
+    )
+
+  const formShown = draft !== null || (detail !== null && detail.status === 'active')
+
+  const messageForm = (
+    <form
+      className="inline-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send()
+      }}
+    >
+      <textarea
+        ref={messageFieldRef}
+        className="field field-compact assistant-message-field"
+        rows={1}
+        placeholder="Сообщение"
+        aria-label="Сообщение Брелло"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault()
+            void send()
+          }
+        }}
+      />
+      <button
+        className="quiet-button"
+        type="submit"
+        disabled={sending || text.trim() === '' || (detail !== null && isPending(detail.turn))}
+      >
+        Отправить
+      </button>
+    </form>
+  )
 
   return (
     <aside className="assistant-panel" aria-label="BRELLO AI">
@@ -260,7 +352,7 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
             ← Вернуться
           </button>
         ) : (
-          <button className="quiet-button" type="button" onClick={() => void createDialog()}>
+          <button className="quiet-button" type="button" onClick={createDialog}>
             Новый диалог
           </button>
         )}
@@ -361,39 +453,17 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
             </p>
           )}
 
-          <div className="assistant-meter" role="meter" aria-label="Заполнение окна" aria-valuemin={0} aria-valuemax={detail.contextTokens} aria-valuenow={detail.promptTokens}>
-            <span className="assistant-meter-fill" style={{ width: `${fill}%` }} />
-          </div>
-          <p className="assistant-meter-text">{`${formatTokens(detail.promptTokens)} / ${formatTokens(detail.contextTokens)}`}</p>
+          {meter}
 
-          {detail.status === 'active' && (
-            <form
-              className="inline-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void send()
-              }}
-            >
-              <textarea
-                ref={messageFieldRef}
-                className="field field-compact assistant-message-field"
-                rows={1}
-                placeholder="Сообщение"
-                aria-label="Сообщение Брелло"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void send()
-                  }
-                }}
-              />
-              <button className="quiet-button" type="submit" disabled={sending || text.trim() === '' || isPending(detail.turn)}>
-                Отправить
-              </button>
-            </form>
-          )}
+          {formShown && messageForm}
+        </section>
+      )}
+
+      {draft !== null && (
+        <section className="assistant-dialog">
+          <ul className="assistant-feed" />
+          {meter}
+          {messageForm}
         </section>
       )}
     </aside>
