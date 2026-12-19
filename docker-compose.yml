@@ -23,7 +23,7 @@ services:
       SPRING_DATASOURCE_USERNAME: brello
       SPRING_DATASOURCE_PASSWORD: brello
       BRELLO_AI_BASE_URL: http://host.docker.internal:1234/v1
-      BRELLO_AI_MODEL: qwen3.6-35b-a3b
+      BRELLO_AI_MODEL: qwen3.6-35b-a3b-mlx
       BRELLO_AI_MAX_CONCURRENT: "1"
       BRELLO_AI_QUEUE_LIMIT: "8"
       BRELLO_AI_CONTEXT_TOKENS: "16384"

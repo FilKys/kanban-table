@@ -17,7 +17,7 @@ server:
 brello:
   ai:
     base-url: ${BRELLO_AI_BASE_URL:http://localhost:1234/v1}
-    model: ${BRELLO_AI_MODEL:qwen3.6-35b-a3b}
+    model: ${BRELLO_AI_MODEL:qwen3.6-35b-a3b-mlx}
     max-concurrent: ${BRELLO_AI_MAX_CONCURRENT:1}
     queue-limit: ${BRELLO_AI_QUEUE_LIMIT:8}
     context-tokens: ${BRELLO_AI_CONTEXT_TOKENS:16384}
