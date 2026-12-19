@@ -132,6 +132,10 @@ class JdbcAssistantStore(
         jdbc.update("UPDATE assistant_dialogs SET prompt_tokens = ? WHERE id = ?", promptTokens, dialogId)
     }
 
+    override fun markRead(dialogId: UUID) {
+        jdbc.update("UPDATE assistant_dialogs SET last_read_at = now() WHERE id = ?", dialogId)
+    }
+
     override fun appendEntry(
         dialogId: UUID,
         kind: EntryKind,
@@ -179,7 +183,7 @@ class JdbcAssistantStore(
         const val SNIPPET_MAX = 80
 
         const val DIALOG_SELECT =
-            "SELECT id, user_id, title, status, board_id, summary, pending_action, prompt_tokens, created_at, updated_at " +
+            "SELECT id, user_id, title, status, board_id, summary, pending_action, prompt_tokens, created_at, updated_at, last_read_at " +
                 "FROM assistant_dialogs"
         const val ENTRY_SELECT =
             "SELECT id, dialog_id, kind, body, tool_name, tool_args, created_at FROM assistant_entries"
@@ -249,6 +253,7 @@ class JdbcAssistantStore(
                     promptTokens = rs.getInt("prompt_tokens"),
                     createdAt = rs.getObject("created_at", OffsetDateTime::class.java).toInstant(),
                     updatedAt = rs.getObject("updated_at", OffsetDateTime::class.java).toInstant(),
+                    lastReadAt = rs.getObject("last_read_at", OffsetDateTime::class.java)?.toInstant(),
                 )
             }
 

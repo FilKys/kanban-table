@@ -3,6 +3,7 @@ package com.brello.application
 import com.brello.domain.Board
 import com.brello.domain.Card
 import com.brello.domain.Column
+import com.brello.domain.DialogStatus
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -26,6 +27,7 @@ data class ToolResult(
 @Component
 class AssistantTools(
     private val boards: BoardService,
+    private val dialogs: AssistantStore,
     private val json: ObjectMapper,
 ) {
     private val handlers: Map<String, (JsonNode, UUID) -> ToolResult> =
@@ -44,6 +46,7 @@ class AssistantTools(
             "create_label" to this::createLabel,
             "attach_label" to this::attachLabel,
             "detach_label" to this::detachLabel,
+            "search_dialogs" to this::searchDialogs,
             "list_users" to this::listUsers,
             "delete_board" to this::deleteBoard,
             "delete_column" to this::deleteColumn,
@@ -123,7 +126,38 @@ class AssistantTools(
         userId: UUID,
     ): ToolResult {
         val board = boards.readBoard(uuid(args, "boardId"), NO_FILTER, userId)
-        return boardResult(board, "доска «${board.name}» прочитана")
+        val labelsById = boards.listLabels().associateBy { it.id }
+        val node = json.createObjectNode()
+        node.put("boardId", board.id.toString())
+        node.put("name", board.name)
+        val columns = node.putArray("columns")
+        board.columns.forEach { column ->
+            val columnNode =
+                columns
+                    .addObject()
+                    .put("id", column.id.toString())
+                    .put("name", column.name)
+            val cards = columnNode.putArray("cards")
+            column.cards.forEach { card ->
+                val cardNode =
+                    cards
+                        .addObject()
+                        .put("id", card.id.toString())
+                        .put("title", card.title)
+                        .put("description", card.description)
+                val cardLabels = cardNode.putArray("labels")
+                card.labelIds.forEach { labelId ->
+                    labelsById[labelId]?.let { label ->
+                        cardLabels
+                            .addObject()
+                            .put("id", label.id.toString())
+                            .put("name", label.name)
+                            .put("color", label.color.value)
+                    }
+                }
+            }
+        }
+        return success(node, "доска «${board.name}» прочитана", boardId = board.id)
     }
 
     private fun listLabels(
@@ -140,6 +174,31 @@ class AssistantTools(
                 .put("color", it.color.value)
         }
         return success(node, "список меток получен")
+    }
+
+    /** Поиск по своим диалогам обеих полок: заголовок и записи человека, помощника и инструментов. */
+    private fun searchDialogs(
+        args: JsonNode,
+        userId: UUID,
+    ): ToolResult {
+        val query = optionalText(args, "query")?.trim() ?: ""
+        val node = json.createObjectNode()
+        val array = node.putArray("dialogs")
+        if (query.isNotEmpty()) {
+            listOf(DialogStatus.ACTIVE, DialogStatus.ARCHIVED).forEach { status ->
+                dialogs.searchDialogs(userId, status, query).forEach { row ->
+                    array
+                        .addObject()
+                        .put("id", row.dialogId.toString())
+                        .put("title", row.title)
+                        .put("status", row.status)
+                        .put("boardId", row.boardId?.toString())
+                        .put("boardName", row.boardName)
+                        .put("snippet", row.snippet)
+                }
+            }
+        }
+        return success(node, "поиск диалогов выполнен")
     }
 
     private fun listUsers(
@@ -401,7 +460,11 @@ class AssistantTools(
         val SPECS: List<ToolSpec> =
             listOf(
                 spec("list_boards", "Список досок человека (id и название)."),
-                spec("read_board", "Прочитать доску: колонки с их id.", "boardId" to "string"),
+                spec(
+                    "read_board",
+                    "Прочитать доску: колонки с их карточками, у карточек название, описание и метки.",
+                    "boardId" to "string",
+                ),
                 spec("create_board", "Создать доску. Новая доска получает колонки по умолчанию.", "name" to "string"),
                 spec("rename_board", "Переименовать доску.", "boardId" to "string", "name" to "string"),
                 spec("create_column", "Добавить колонку в конец доски.", "boardId" to "string", "name" to "string"),
@@ -440,6 +503,11 @@ class AssistantTools(
                 ),
                 spec("attach_label", "Повесить метку на карточку.", "cardId" to "string", "labelId" to "string"),
                 spec("detach_label", "Снять метку с карточки.", "cardId" to "string", "labelId" to "string"),
+                spec(
+                    "search_dialogs",
+                    "Найти свои диалоги по слову в заголовке или записях; обе полки, active и archived.",
+                    "query" to "string",
+                ),
                 spec("list_users", "Список людей (id и имя) для исполнителя карточки."),
                 spec("delete_board", "Удалить доску (после подтверждения человека).", "boardId" to "string"),
                 spec("delete_column", "Удалить колонку (после подтверждения человека).", "columnId" to "string"),

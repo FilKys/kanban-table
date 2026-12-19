@@ -88,7 +88,7 @@ function boardModel() {
   }
 }
 
-function route(method: string, path: string): Response | Promise<Response> {
+function route(method: string, path: string, body: string | null = null): Response | Promise<Response> {
   // Полка открытой доски: ?archived={t|f}&boardId={id}.
   const scoped = decodeURIComponent(path).match(/^\/api\/assistant\/dialogs\?archived=(true|false)&boardId=([^&]+)$/)
   if (scoped) return json(scoped[1] === 'true' ? archived : active)
@@ -115,6 +115,22 @@ function route(method: string, path: string): Response | Promise<Response> {
     active = [...active, created]
     return json(created)
   }
+  if (method === 'POST' && /^\/api\/assistant\/dialogs\/[^/]+\/messages$/.test(path)) {
+    const sent = JSON.parse(body ?? '{}') as { text?: string }
+    const replied: Dialog = {
+      ...detail,
+      entries: [...detail.entries, { id: 'e-new', kind: 'user', body: sent.text ?? '', toolName: null }],
+    }
+    detail = replied
+    return json(replied)
+  }
+  if (method === 'POST' && /^\/api\/assistant\/dialogs\/[^/]+\/board$/.test(path)) {
+    const sent = JSON.parse(body ?? '{}') as { boardId?: string }
+    const bound: Dialog = { ...detail, boardId: sent.boardId ?? null }
+    detail = bound
+    active = [...active.filter((entry) => entry.id !== bound.id), bound]
+    return json(bound)
+  }
   if (method === 'POST' && path === `/api/assistant/dialogs/${detail.id}/archive`) {
     const moved: Dialog = { ...detail, status: 'archived' }
     active = active.filter((entry) => entry.id !== detail.id)
@@ -140,7 +156,7 @@ beforeEach(() => {
       const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
       const method = init?.method ?? 'GET'
       calls.push({ method, path, body: typeof init?.body === 'string' ? init.body : null })
-      return route(method, path)
+      return route(method, path, typeof init?.body === 'string' ? init.body : null)
     }),
   )
 })
@@ -354,45 +370,10 @@ test('диалог другой доски не попадает в список
   expect(screen.queryByText('Чужой диалог')).toBeNull()
 })
 
-test('на доске живой канал сообщил active — над колонками «Это делает Брелло», active false снимает фразу', async () => {
-  render(<Board boardId={BOARD_ID} onClose={() => {}} />)
-  await screen.findByRole('button', { name: 'К списку досок' })
+// ---- Список сессий на списке досок (US3, FR-006, feature 017-assistant-chat) ----
 
-  const handlers = connectLiveMock.mock.calls.at(-1)?.[1]
-  if (handlers === undefined) throw new Error('connectLive не был вызван')
-  const onAssistant = (handlers as unknown as { onAssistant?: (active: boolean) => void }).onAssistant
-
-  expect(screen.queryByText('Это делает Брелло')).toBeNull()
-
-  await act(async () => {
-    onAssistant?.(true)
-  })
-  expect(await screen.findByText('Это делает Брелло')).toBeTruthy()
-
-  await act(async () => {
-    onAssistant?.(false)
-  })
-  expect(screen.queryByText('Это делает Брелло')).toBeNull()
-})
-
-// ---- Режим поиска на списке досок (US2, feature 015-assistant-board-sessions) ----
-
-const QUERY = 'колонку'
 const ACTIVE_ROW_TITLE = 'Колонка для релиза'
 const ACTIVE_ROW_SNIPPET = 'добавь колонку Планы на доску'
-const ARCHIVED_ROW_TITLE = 'Архивная сессия про колонку'
-
-function searchRow(overrides: Partial<SearchRow> = {}): SearchRow {
-  return {
-    id: 'd-search',
-    title: ACTIVE_ROW_TITLE,
-    status: 'active',
-    boardId: null,
-    boardName: null,
-    snippet: ACTIVE_ROW_SNIPPET,
-    ...overrides,
-  }
-}
 
 /** Панель помощника на списке досок (ни одна доска не открыта). */
 async function openPanelOnList(): Promise<ReturnType<typeof userEvent.setup>> {
@@ -401,87 +382,22 @@ async function openPanelOnList(): Promise<ReturnType<typeof userEvent.setup>> {
   return user
 }
 
-/** Сетевые GET-запросы списка без q — общего списка всех сессий быть не должно. */
-function generalListCalls(): Call[] {
-  return assistantCalls().filter((call) => call.method === 'GET' && call.path.startsWith('/api/assistant/dialogs?archived=') && !/[?&]q=/.test(call.path))
-}
-
-test('на списке досок пустое поле поиска не показывает ни одной сессии и нет общего списка', async () => {
+test('на списке досок сессия открывается из списка: переписка видна, доска сама не открывается', async () => {
   active = [dialog()]
-  await openPanelOnList()
-
-  // Поле поиска есть, но пустое: сессий не показано, общего списка за ним не грузят.
-  expect(await screen.findByRole('searchbox')).toBeTruthy()
-  expect(screen.queryByText(DIALOG_TITLE)).toBeNull()
-  expect(screen.queryByText(ACTIVE_ROW_TITLE)).toBeNull()
-  expect(generalListCalls()).toEqual([])
-})
-
-test('введённый запрос ищет по открытой полке: на «Рабочих» результат, архивная сессия не попадает', async () => {
-  searchResults = [searchRow({ boardId: 'b-2', boardName: 'Проект Бета' })]
+  detail = dialog({ entries: [{ id: 'e-1', kind: 'user', body: ACTIVE_ROW_SNIPPET, toolName: null }] })
   const user = await openPanelOnList()
 
-  const searchbox = await screen.findByRole('searchbox')
-  await user.type(searchbox, QUERY)
+  await user.click(await screen.findByText(DIALOG_TITLE))
 
-  // Запрос ушёл на рабочую полку, строка с заголовком, доской, куском и «Перейти» на месте.
-  await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&q=${QUERY}`)).toBe(true))
-  expect(await screen.findByText(ACTIVE_ROW_TITLE)).toBeTruthy()
-  expect(screen.getByText('Проект Бета')).toBeTruthy()
-  expect(screen.getByText(ACTIVE_ROW_SNIPPET)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Перейти' })).toBeTruthy()
-  // Та же полка: архивная сессия с тем же словом в выдаче не появляется.
-  expect(screen.queryByText(ARCHIVED_ROW_TITLE)).toBeNull()
-})
-
-test('на полке «Архив» тот же запрос ищет по архивной полке и находит архивную сессию', async () => {
-  searchArchived = [searchRow({ id: 'd-arch', title: ARCHIVED_ROW_TITLE, status: 'archived', boardId: null, boardName: null, snippet: 'в архиве просили колонку' })]
-  const user = await openPanelOnList()
-
-  await user.click(await screen.findByRole('button', { name: 'Архив' }))
-  const searchbox = await screen.findByRole('searchbox')
-  await user.clear(searchbox)
-  await user.type(searchbox, QUERY)
-
-  await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=true&q=${QUERY}`)).toBe(true))
-  expect(await screen.findByText(ARCHIVED_ROW_TITLE)).toBeTruthy()
-  expect(screen.queryByText(ACTIVE_ROW_TITLE)).toBeNull()
-})
-
-test('«Перейти» у результата с доступной доской открывает эту доску и оставляет переписку открытой', async () => {
-  searchResults = [searchRow({ boardId: BOARD_ID, boardName: BOARD_NAME })]
-  detail = dialog({ id: 'd-search', title: ACTIVE_ROW_TITLE, boardId: BOARD_ID, entries: [{ id: 'e-1', kind: 'user', body: ACTIVE_ROW_SNIPPET, toolName: null }] })
-  const user = await openPanelOnList()
-
-  const searchbox = await screen.findByRole('searchbox')
-  await user.type(searchbox, QUERY)
-  await user.click(await screen.findByRole('button', { name: 'Перейти' }))
-
-  // Основная область открыла доску сессии, панель перечитала сессии этой доски.
-  await waitFor(() => expect(called('GET', `/api/boards/${BOARD_ID}`)).toBe(true))
-  expect(await screen.findByRole('button', { name: 'К списку досок' })).toBeTruthy()
-  await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&boardId=${BOARD_ID}`)).toBe(true))
-  // Переписка осталась открытой: шаг диалога виден.
+  expect(await screen.findByRole('textbox', { name: 'Сообщение Брелло' })).toBeTruthy()
   expect(await screen.findByText(ACTIVE_ROW_SNIPPET)).toBeTruthy()
-})
-
-test('«Перейти» у результата без доски не открывает доску: список досок остаётся, переписка открыта', async () => {
-  searchResults = [searchRow({ boardId: null, boardName: null })]
-  detail = dialog({ id: 'd-search', title: ACTIVE_ROW_TITLE, entries: [{ id: 'e-1', kind: 'user', body: ACTIVE_ROW_SNIPPET, toolName: null }] })
-  const user = await openPanelOnList()
-
-  const searchbox = await screen.findByRole('searchbox')
-  await user.type(searchbox, QUERY)
-  await user.click(await screen.findByRole('button', { name: 'Перейти' }))
-
-  // Доска не открылась, список досок на месте.
-  await screen.findByText(ACTIVE_ROW_SNIPPET)
+  // Основная область осталась списком досок: открытие сессии из списка не тянет доску.
   expect(called('GET', `/api/boards/${BOARD_ID}`)).toBe(false)
   expect(screen.queryByRole('button', { name: 'К списку досок' })).toBeNull()
   expect(screen.getByText(BOARD_NAME)).toBeTruthy()
 })
 
-test('уход с доски на список досок прячет открытую переписку и возвращает поиск', async () => {
+test('уход с доски на список досок прячет открытую переписку и возвращает список сессий', async () => {
   const entries = [{ id: 'e-1', kind: 'user' as const, body: 'добавь колонку Планы', toolName: null }]
   active = [dialog({ boardId: BOARD_ID, entries })]
   detail = dialog({ boardId: BOARD_ID, entries })
@@ -491,9 +407,10 @@ test('уход с доски на список досок прячет откр�
 
   await user.click(screen.getByRole('button', { name: 'К списку досок' }))
 
-  // Переписка доски спрятана, на её месте режим поиска.
-  expect(await screen.findByRole('searchbox')).toBeTruthy()
+  // Переписка доски спрятана, на её месте список сессий открытой полки.
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
   expect(screen.queryByText('добавь колонку Планы')).toBeNull()
+  expect(screen.queryByRole('searchbox')).toBeNull()
 })
 
 test('после входа кнопка помощника подписана ровно «BRELLO AI», кнопки «Брелло» нет', async () => {
@@ -618,4 +535,388 @@ test('сервер отклонил открытие диалога: списк�
 
   expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
   expect(screen.queryByText(/неожиданный запрос/)).toBeNull()
+})
+
+// ---- T005: поле ввода открытой сессии (US2, feature 017-assistant-chat) ----
+
+const MESSAGES_PATH = `/api/assistant/dialogs/${DIALOG_ID}/messages`
+
+function messageCalls(): Call[] {
+  return assistantCalls().filter((call) => call.method === 'POST' && call.path === MESSAGES_PATH)
+}
+
+function messageField(): HTMLTextAreaElement {
+  const box = screen.getByRole('textbox', { name: 'Сообщение Брелло' })
+  return box as HTMLTextAreaElement
+}
+
+test('поле «Сообщение» в открытой сессии — многострочный textarea, а не однострочный input', async () => {
+  active = [dialog({ boardId: BOARD_ID })]
+  await openBoardDialog()
+
+  const box = screen.getByRole('textbox', { name: 'Сообщение Брелло' })
+  expect(
+    box.tagName,
+    `поле ввода должно быть textarea, а сейчас это <${box.tagName.toLowerCase()}>`,
+  ).toBe('TEXTAREA')
+})
+
+test('Enter отправляет непустой текст одной репликой и очищает поле', async () => {
+  active = [dialog({ boardId: BOARD_ID })]
+  const user = await openBoardDialog()
+  const box = messageField()
+
+  await user.type(box, 'перенеси карточку Степа в Готово')
+  await user.keyboard('{Enter}')
+
+  await waitFor(() => expect(messageCalls()).toHaveLength(1))
+  const sent = JSON.parse(messageCalls()[0]?.body ?? '{}') as { text?: string }
+  expect(sent.text).toBe('перенеси карточку Степа в Готово')
+  expect(messageField().value).toBe('')
+})
+
+test('Shift+Enter не отправляет сообщение и вставляет новую строку', async () => {
+  active = [dialog({ boardId: BOARD_ID })]
+  const user = await openBoardDialog()
+  const box = messageField()
+
+  await user.type(box, 'первая строка')
+  await user.keyboard('{Shift>}{Enter}{/Shift}')
+  await user.type(box, 'вторая строка')
+
+  expect(box.value).toBe('первая строка\nвторая строка')
+  expect(messageCalls(), 'Shift+Enter не должен уходить в сеть').toEqual([])
+})
+
+test('текст из одних пробелов не отправляется Enter-ом', async () => {
+  active = [dialog({ boardId: BOARD_ID })]
+  const user = await openBoardDialog()
+  const box = messageField()
+
+  await user.type(box, '   ')
+  await user.keyboard('{Enter}')
+
+  expect(messageCalls(), 'пробелы не должны уходить в сеть').toEqual([])
+  expect(messageField().value).toBe('   ')
+})
+
+// ---- T009: режим списка сессий на списке досок (US3, FR-006, feature 017-assistant-chat) ----
+
+const ARCHIVED_DIALOG_TITLE = 'Архивная сессия'
+
+test('на списке досок нет поля «Поиск сессий»: список своих рабочих сессий вместо него', async () => {
+  active = [dialog()]
+  await openPanelOnList()
+
+  // Полка «Рабочие» грузится сама и показывает сессию, поля поиска нет.
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false')).toBe(true))
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(screen.queryByRole('searchbox'), 'на списке досок поля поиска быть не должно').toBeNull()
+  const textboxes = screen.queryAllByRole('textbox').map((box) => box.getAttribute('aria-label'))
+  expect(textboxes.every((label) => !/поиск|search/i.test(label ?? ''))).toBe(true)
+})
+
+test('список на списке досок грузится через GET ?archived= без параметра q', async () => {
+  active = [dialog()]
+  await openPanelOnList()
+
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false')).toBe(true))
+  // Ни одного запроса списка с q быть не должно: поиск теперь только просьбой Брелло.
+  const withQ = assistantCalls().filter((call) => call.method === 'GET' && /[?&]q=/.test(call.path))
+  expect(withQ, 'список не должен ходить в сеть с параметром q').toEqual([])
+})
+
+test('полка «Архив» на списке досок грузится отдельным GET ?archived=true без q и не смешивает рабочие сессии', async () => {
+  active = [dialog()]
+  archived = [dialog({ id: 'd-arch', title: ARCHIVED_DIALOG_TITLE, status: 'archived' })]
+  const user = await openPanelOnList()
+
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false')).toBe(true))
+  await user.click(await screen.findByRole('button', { name: 'Архив' }))
+
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=true')).toBe(true))
+  expect(await screen.findByText(ARCHIVED_DIALOG_TITLE)).toBeTruthy()
+  // Рабочая сессия в архивной полке не появляется.
+  expect(screen.queryByText(DIALOG_TITLE)).toBeNull()
+  const withQ = assistantCalls().filter((call) => call.method === 'GET' && /[?&]q=/.test(call.path))
+  expect(withQ, 'архивная полка не должна ходить в сеть с параметром q').toEqual([])
+})
+
+test('«Новый диалог» на списке досок создаёт сессию без boardId в теле запроса', async () => {
+  const user = await openPanelOnList()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  await waitFor(() => {
+    const created = assistantCalls().find((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs')
+    expect(created, 'POST /api/assistant/dialogs должен быть отправлен').toBeTruthy()
+    const sent = JSON.parse(created?.body ?? '{}') as { boardId?: string | null }
+    expect(
+      Object.prototype.hasOwnProperty.call(sent, 'boardId') ? sent.boardId : undefined,
+      'на списке досок сессия создаётся без boardId в теле запроса',
+    ).toBeUndefined()
+  })
+})
+
+// ---- T016: подписи реплик в ленте (US5, FR-011, feature 017-assistant-chat) ----
+
+type AttributedEntry = { id: string; kind: 'user' | 'assistant' | 'tool' | 'marker'; body: string; toolName: string | null }
+
+/** Entries с kind 'assistant' ещё нет в локальном типе Entry — приводим через unknown, продакшн не трогаем. */
+function attributed(entries: AttributedEntry[]): Entry[] {
+  return entries as unknown as Entry[]
+}
+
+test('у реплики человека над текстом подпись «Вы»', async () => {
+  const entries = attributed([{ id: 'e-1', kind: 'user', body: 'перенеси карточку Степа в Готово', toolName: null }])
+  active = [dialog({ boardId: BOARD_ID, entries })]
+  detail = dialog({ boardId: BOARD_ID, entries })
+
+  await openBoardDialog()
+
+  expect(await screen.findByText('перенеси карточку Степа в Готово')).toBeTruthy()
+  expect(screen.getByText('Вы'), 'над репликой человека должна быть подпись «Вы»').toBeTruthy()
+})
+
+test('у реплики Брелло над текстом подпись «Brello AI»', async () => {
+  const entries = attributed([{ id: 'e-2', kind: 'assistant', body: 'перенесла карточку Степа в Готово', toolName: null }])
+  active = [dialog({ boardId: BOARD_ID, entries })]
+  detail = dialog({ boardId: BOARD_ID, entries })
+
+  await openBoardDialog()
+
+  expect(await screen.findByText('перенесла карточку Степа в Готово')).toBeTruthy()
+  expect(screen.getByText('Brello AI'), 'над репликой Брелло должна быть подпись «Brello AI»').toBeTruthy()
+})
+
+test('шаг инструмента и маркер «ранняя часть сжата» без подписей «Вы» и «Brello AI»', async () => {
+  const entries = attributed([
+    { id: 'e-1', kind: 'tool', body: 'карточка перенесена', toolName: 'move_card' },
+    { id: 'e-2', kind: 'marker', body: 'ранняя часть сжата', toolName: null },
+  ])
+  active = [dialog({ boardId: BOARD_ID, entries })]
+  detail = dialog({ boardId: BOARD_ID, entries })
+
+  await openBoardDialog()
+
+  expect(await screen.findByText('карточка перенесена')).toBeTruthy()
+  expect(screen.getByText('ранняя часть сжата')).toBeTruthy()
+  expect(screen.queryByText('Вы'), 'шаг инструмента не должен иметь подпись «Вы»').toBeNull()
+  expect(screen.queryByText('Brello AI'), 'маркер сжатия не должен иметь подпись «Brello AI»').toBeNull()
+})
+
+// ---- T013: сессия со списка досок попадает на доску (US4, FR-008/FR-009, feature 017-assistant-chat) ----
+
+const SEARCH_DIALOG_ID = 'd-search'
+const OPEN_SNIPPET = 'помоги разобраться с колонкой Планы'
+const BOARD_SESSION_TITLE = 'Сессия доски Альфы'
+
+function bindingCalls(): Call[] {
+  return assistantCalls().filter((call) => call.method === 'POST' && /^\/api\/assistant\/dialogs\/[^/]+\/board$/.test(call.path))
+}
+
+/**
+ * Открывает переписку из списка сессий на списке досок (сессия уже лежит в `active` и `detail`),
+ * затем открывает доску из списка.
+ */
+async function openSessionOnListThenBoard(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(await screen.findByText(ACTIVE_ROW_TITLE))
+  await screen.findByText(OPEN_SNIPPET)
+
+  await user.click(screen.getByRole('button', { name: new RegExp(`${BOARD_NAME}.*ревизия`) }))
+  await screen.findByRole('button', { name: 'К списку досок' })
+}
+
+test('открытая на списке досок сессия без доски при входе на доску привязывается к ней и попадает в её список сессий', async () => {
+  const session = dialog({
+    id: SEARCH_DIALOG_ID,
+    title: ACTIVE_ROW_TITLE,
+    boardId: null,
+    entries: [{ id: 'e-1', kind: 'user', body: OPEN_SNIPPET, toolName: null }],
+  })
+  active = [session]
+  detail = session
+  const user = await openPanelOnList()
+
+  await openSessionOnListThenBoard(user)
+
+  // Привязка: POST с boardId открытой доски.
+  await waitFor(() => {
+    const bound = bindingCalls().find((call) => call.path === `/api/assistant/dialogs/${SEARCH_DIALOG_ID}/board`)
+    expect(bound, 'должен быть отправлен POST /api/assistant/dialogs/{id}/board').toBeTruthy()
+    expect(JSON.parse(bound?.body ?? '{}')).toEqual({ boardId: BOARD_ID })
+  })
+  // Переписка закрыта.
+  await waitFor(() => expect(screen.queryByText(OPEN_SNIPPET), 'переписка должна закрыться при входе на доску').toBeNull())
+  expect(screen.queryByRole('textbox', { name: 'Сообщение Брелло' })).toBeNull()
+  // Сессия видна в списке сессий открытой доски (после привязки сервер вернёт её в полке доски).
+  expect(await screen.findByText(ACTIVE_ROW_TITLE)).toBeTruthy()
+  await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&boardId=${BOARD_ID}`)).toBe(true))
+})
+
+test('сессия другой доски при входе на новую доску не привязывается: переписка закрыта, показан список сессий новой доски', async () => {
+  const session = dialog({
+    id: SEARCH_DIALOG_ID,
+    title: ACTIVE_ROW_TITLE,
+    boardId: 'b-2',
+    entries: [{ id: 'e-1', kind: 'user', body: OPEN_SNIPPET, toolName: null }],
+  })
+  active = [session, dialog({ id: 'd-board', title: BOARD_SESSION_TITLE, boardId: BOARD_ID })]
+  detail = session
+  const user = await openPanelOnList()
+
+  await openSessionOnListThenBoard(user)
+
+  // Привязки нет: сессия остаётся у прежней доски.
+  await waitFor(() => expect(screen.queryByText(OPEN_SNIPPET), 'переписка должна закрыться при входе на доску').toBeNull())
+  expect(bindingCalls(), 'привязка сессии другой доски не должна отправляться').toEqual([])
+  // Панель показывает список сессий открытой доски.
+  await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&boardId=${BOARD_ID}`)).toBe(true))
+  expect(await screen.findByText(BOARD_SESSION_TITLE)).toBeTruthy()
+  expect(screen.queryByText(ACTIVE_ROW_TITLE), 'чужая доске сессия в списке новой доски появляться не должна').toBeNull()
+})
+
+// ---- T019: время и точка непрочитанного в списке сессий (US6, FR-012/FR-013, feature 017-assistant-chat) ----
+
+// Поля lastMessageAt и unread в локальном типе Dialog ещё нет — расширяем через пересечение,
+// продакшн и общие типы не трогаем (как attributed выше).
+type SessionDialog = Dialog & { lastMessageAt?: string; unread?: boolean }
+
+function sessionDialog(overrides: Partial<SessionDialog> = {}): Dialog {
+  return dialog(overrides)
+}
+
+/** Точка непрочитанного: элемент с доступным именем «Новое сообщение». */
+function unreadDot(): HTMLElement | null {
+  return screen.queryByLabelText('Новое сообщение')
+}
+
+test('сессия с репликой сегодня: в списке часы и минуты этой реплики', async () => {
+  const now = new Date()
+  const todayAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 5)
+  const entries = attributed([{ id: 'e-1', kind: 'assistant', body: 'перенесла карточку Степа', toolName: null }])
+  active = [sessionDialog({ boardId: BOARD_ID, lastMessageAt: todayAt.toISOString(), entries })]
+  await openBoardAndPanel()
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(bodyText(), 'для сегодняшней реплики нужны часы и минуты').toMatch(/9:05/)
+  expect(unreadDot()).toBeNull()
+})
+
+test('сессия с репликой не сегодня: день, короткое русское имя месяца и время', async () => {
+  const entries = attributed([{ id: 'e-1', kind: 'user', body: 'привет', toolName: null }])
+  active = [sessionDialog({ boardId: BOARD_ID, lastMessageAt: '2025-12-15T10:30:00', entries })]
+  await openBoardAndPanel()
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  const text = bodyText()
+  expect(text, 'нужен день месяца').toMatch(/15/)
+  expect(text, 'нужно короткое русское имя месяца, не полное слово').toMatch(/дек/)
+  expect(text).not.toMatch(/декабр/)
+  expect(text, 'нужно и время реплики').toMatch(/10:30/)
+  expect(unreadDot()).toBeNull()
+})
+
+test('сессия без реплик человека и Брелло: времени у сессии нет', async () => {
+  const entries = attributed([
+    { id: 'e-1', kind: 'tool', body: 'карточка перенесена', toolName: 'move_card' },
+    { id: 'e-2', kind: 'marker', body: 'ранняя часть сжата', toolName: null },
+  ])
+  active = [sessionDialog({ boardId: BOARD_ID, entries })]
+  await openBoardAndPanel()
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(bodyText(), 'шаг инструмента и маркер время не задают').not.toMatch(/\d{1,2}:\d{2}/)
+  expect(unreadDot()).toBeNull()
+})
+
+test('у сессии с непрочитанным ответом Брелло в списке точка с доступным именем «Новое сообщение»', async () => {
+  const entries = attributed([
+    { id: 'e-1', kind: 'user', body: 'перенеси карточку Степа', toolName: null },
+    { id: 'e-2', kind: 'assistant', body: 'перенесла карточку Степа в Готово', toolName: null },
+  ])
+  active = [sessionDialog({ boardId: BOARD_ID, unread: true, entries })]
+  await openBoardAndPanel()
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(screen.getByLabelText('Новое сообщение'), 'у непрочитанной сессии должна быть точка').toBeTruthy()
+})
+
+test('после открытия сессии точка исчезает: вернулись к списку — точек нет', async () => {
+  const entries = attributed([
+    { id: 'e-1', kind: 'user', body: 'перенеси карточку Степа', toolName: null },
+    { id: 'e-2', kind: 'assistant', body: 'перенесла карточку Степа в Готово', toolName: null },
+  ])
+  active = [sessionDialog({ boardId: BOARD_ID, unread: true, entries })]
+  detail = dialog({ boardId: BOARD_ID, entries })
+  const user = await openBoardAndPanel()
+
+  await user.click(await screen.findByText(DIALOG_TITLE))
+  await waitFor(() => expect(called('GET', `/api/assistant/dialogs/${DIALOG_ID}`)).toBe(true))
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(unreadDot(), 'после открытия сессии точки быть не должно').toBeNull()
+})
+
+test('своё сообщение без ответа Брелло после: точки нет, время при этом показано', async () => {
+  const now = new Date()
+  const todayAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 40)
+  const entries = attributed([{ id: 'e-1', kind: 'user', body: 'открой колонку Планы', toolName: null }])
+  active = [sessionDialog({ boardId: BOARD_ID, unread: false, lastMessageAt: todayAt.toISOString(), entries })]
+  await openBoardAndPanel()
+
+  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
+  expect(unreadDot(), 'своё сообщение точку не ставит').toBeNull()
+  expect(bodyText(), 'время последней реплики человека показано').toMatch(/12:40/)
+})
+
+// ---- T022: фразы «Это делает Брелло» нет, живое обновление доски остаётся (US7, FR-014, feature 017-assistant-chat) ----
+
+test('канал сообщил, что Брелло меняет открытую доску: над колонками фразы «Это делает Брелло» нет', async () => {
+  render(<Board boardId={BOARD_ID} onClose={() => {}} />)
+  await screen.findByRole('button', { name: 'К списку досок' })
+
+  const handlers = connectLiveMock.mock.calls.at(-1)?.[1]
+  if (handlers === undefined) throw new Error('connectLive не был вызван')
+  const onAssistant = (handlers as unknown as { onAssistant?: (active: boolean) => void }).onAssistant
+
+  expect(screen.queryByText('Это делает Брелло'), 'фразы не должно быть и до события').toBeNull()
+
+  await act(async () => {
+    onAssistant?.(true)
+  })
+
+  expect(screen.queryByText('Это делает Брелло'), 'пока Брелло меняет доску, фразы над колонками быть не должно').toBeNull()
+})
+
+test('событие assistant не ломает живое обновление: снимок канала показывает новую колонку без перезагрузки', async () => {
+  render(<Board boardId={BOARD_ID} onClose={() => {}} />)
+  await screen.findByRole('button', { name: 'К списку досок' })
+
+  const handlers = connectLiveMock.mock.calls.at(-1)?.[1]
+  if (handlers === undefined) throw new Error('connectLive не был вызван')
+  const { onAssistant, onSnapshot } = handlers as unknown as {
+    onAssistant?: (active: boolean) => void
+    onSnapshot?: (snapshot: ReturnType<typeof boardModel>) => void
+  }
+
+  await act(async () => {
+    onAssistant?.(true)
+  })
+  await act(async () => {
+    onSnapshot?.({
+      ...boardModel(),
+      revision: 2,
+      columns: [
+        { id: 'col-1', name: 'Сделать', position: 0, cards: [] },
+        { id: 'col-2', name: 'Планы', position: 1, cards: [] },
+      ],
+    })
+  })
+
+  // Доска обновилась по-настоящему: новая колонка видна, ревизия сменилась — и фразы при этом нет.
+  expect(await screen.findByText('Планы'), 'живой канал должен обновлять доску').toBeTruthy()
+  expect(screen.getByText('ревизия 2')).toBeTruthy()
+  expect(screen.queryByText('Это делает Брелло')).toBeNull()
 })

@@ -3,6 +3,7 @@ package com.brello.adapter.rest
 import com.brello.application.AssistantSearchRow
 import com.brello.application.DialogView
 import com.brello.domain.AssistantEntry
+import java.time.Instant
 import java.util.UUID
 
 /** DTO помощника. Поля summary и отложенного вызова в ответ не входят намеренно. */
@@ -24,6 +25,8 @@ data class AssistantDialogResponse(
     val contextTokens: Int,
     val turn: String,
     val position: Int?,
+    val lastMessageAt: Instant?,
+    val unread: Boolean,
     val entries: List<AssistantEntryResponse>,
 )
 
@@ -59,5 +62,7 @@ fun DialogView.toResponse() =
         contextTokens = contextTokens,
         turn = turn.state.value,
         position = turn.position,
+        lastMessageAt = lastMessageAt,
+        unread = unread,
         entries = entries.map { it.toResponse() },
     )

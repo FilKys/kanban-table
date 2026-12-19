@@ -872,6 +872,13 @@ body {
   font-size: 13px;
 }
 
+/* Поле сообщения: растёт с текстом до 160px, дальше текст листается внутри поля. */
+.assistant-message-field {
+  resize: none;
+  overflow-y: auto;
+  height: auto;
+}
+
 /* ----- Фильтр ----- */
 
 .filter-bar {
@@ -1075,7 +1082,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 20px 16px 0;
+  padding: 20px 16px 16px;
   overflow-y: auto;
   border-radius: 12px;
   border: 1px solid transparent;
@@ -1141,6 +1148,30 @@ body {
   box-shadow: 0 0 10px rgba(25, 230, 255, 0.25);
 }
 
+/* Строка сессии: время последней реплики и точка непрочитанного справа. */
+.assistant-dialog-open {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.assistant-last-message-at {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.assistant-unread-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 6px rgba(25, 230, 255, 0.6);
+}
+
 .assistant-dialog {
   flex: 1 1 auto;
   min-height: 0;
@@ -1177,6 +1208,25 @@ body {
 
 .assistant-user {
   border-color: rgba(25, 230, 255, 0.4);
+}
+
+.assistant-assistant {
+  border-color: rgba(255, 43, 214, 0.4);
+}
+
+.assistant-entry-author {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.assistant-author-user {
+  color: var(--cyan);
+}
+
+.assistant-author-assistant {
+  color: var(--magenta);
 }
 
 .assistant-tool {
@@ -1220,14 +1270,6 @@ body {
   font-family: var(--font-mono);
   font-size: 12px;
   color: rgba(233, 230, 242, 0.7);
-}
-
-/* Над колонками, пока помощник меняет доску */
-.assistant-notice {
-  margin: 0 0 10px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--magenta);
 }
 
 /* ----- Движение ----- */
