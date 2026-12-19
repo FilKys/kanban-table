@@ -1263,6 +1263,190 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             foreignResult["cards"].size() shouldBe 0
             foreignResult.toString() shouldNotContain foreignCardId
         }
+        // ----- Метки карточек из каталога (019-assistant-card-labels) -----
+
+        /** id метки каталога по имени; метки общие, сид даёт Баг, Документация, Улучшение, Срочно. */
+        fun labelIdByName(name: String): String =
+            json
+                .readTree(get("/api/labels", alfa).body)
+                .first { it["name"].asText() == name }["id"]
+                .asText()
+
+        /** Метки карточки по её id из GET доски. */
+        fun labelIdsOfCard(
+            boardId: String,
+            cardId: String,
+        ): List<String> =
+            columns(boardId)
+                .flatMap { it.path("cards").toList() }
+                .first { it["id"].asText() == cardId }["labelIds"]
+                .map { it.asText() }
+
+        /** Диалог на своей доске с одной карточкой; возвращает пару доска-карточка. */
+        fun boardWithCard(
+            boardName: String,
+            cardTitle: String,
+        ): Pair<String, String> {
+            val boardId = createBoard(boardName)
+            val columnId = columnIds(boardId).first()
+            val cardId = createCardRest(columnId, cardTitle)
+            return boardId to cardId
+        }
+
+        "заведи баг вешает метку Баг из каталога на карточку" {
+            val (boardId, cardId) = boardWithCard("Метки-баг", "Карточка под баг")
+            val bugId = labelIdByName("Баг")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "заведи баг на карточке «Карточка под баг»")
+            pollUntilIdle(dialogId)
+
+            labelIdsOfCard(boardId, cardId) shouldBe listOf(bugId)
+            val labeling =
+                stub.requests
+                    .filter { it.lastUserText.contains("заведи баг на карточке") }
+                    .lastOrNull { "attach_label" in it.toolCalls.map { c -> c.first } }
+            labeling shouldNotBe null
+            json.readTree(labeling!!.toolCalls.last { it.first == "attach_label" }.second)["labelId"].asText() shouldBe bugId
+        }
+
+        "заведи документацию, срочно и улучшение вешают одноимённые метки каталога" {
+            val boardId = createBoard("Метки-каталог")
+            val columnId = columnIds(boardId).first()
+            val docCard = createCardRest(columnId, "Карточка про документацию")
+            val urgentCard = createCardRest(columnId, "Карточка срочная")
+            val improvementCard = createCardRest(columnId, "Карточка про улучшение")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "заведи документацию на карточке «Карточка про документацию»")
+            pollUntilIdle(dialogId)
+            send(dialogId, "заведи срочно на карточке «Карточка срочная»")
+            pollUntilIdle(dialogId)
+            send(dialogId, "заведи улучшение на карточке «Карточка про улучшение»")
+            pollUntilIdle(dialogId)
+
+            labelIdsOfCard(boardId, docCard) shouldBe listOf(labelIdByName("Документация"))
+            labelIdsOfCard(boardId, urgentCard) shouldBe listOf(labelIdByName("Срочно"))
+            labelIdsOfCard(boardId, improvementCard) shouldBe listOf(labelIdByName("Улучшение"))
+        }
+
+        "срочный баг вешает на карточку обе метки: Срочно и Баг" {
+            val (boardId, cardId) = boardWithCard("Метки-две", "Срочная баговая карточка")
+            val urgentId = labelIdByName("Срочно")
+            val bugId = labelIdByName("Баг")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "заведи срочный баг на карточке «Срочная баговая карточка»")
+            pollUntilIdle(dialogId)
+
+            labelIdsOfCard(boardId, cardId) shouldContainAll listOf(urgentId, bugId)
+        }
+
+        "заведи релиз вешает метку, сделанную человеком через REST" {
+            val releaseId = createLabelRest("Релиз", "green")
+            val (boardId, cardId) = boardWithCard("Метки-релиз", "Карточка под релиз")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "заведи релиз на карточке «Карточка под релиз»")
+            pollUntilIdle(dialogId)
+
+            labelIdsOfCard(boardId, cardId) shouldBe listOf(releaseId)
+        }
+
+        "the system prompt tells the model to take the label catalog and attach every matched label" {
+            val boardId = createBoard("Метки-промпт")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "какие метки в каталоге промпт-каталог-меток")
+            pollUntilIdle(dialogId)
+
+            val prompt = stub.requests.last().systemText
+            prompt shouldContain "list_labels"
+            prompt shouldContain "attach_label"
+            prompt shouldContain "совпавшие"
+            prompt shouldContain "не выдумыв"
+            prompt shouldContain "успешн"
+        }
+
+        "создай карточку починить кнопку leaves the new card without any labels" {
+            val boardId = createBoard("Метки-создание")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "создай карточку починить кнопку")
+            pollUntilIdle(dialogId)
+
+            val created =
+                columns(boardId)
+                    .flatMap { it.path("cards").toList() }
+                    .firstOrNull { it["title"].asText() == "починить кнопку" }
+            created shouldNotBe null
+            labelIdsOfCard(boardId, created!!["id"].asText()) shouldBe emptyList()
+
+            val creationCalls =
+                stub.requests
+                    .filter { it.lastUserText.contains("создай карточку починить кнопку") }
+                    .flatMap { it.toolCalls.map { c -> c.first } }
+            creationCalls shouldContain "create_card"
+            // каталог меток ни к чему: человек не называл ни одной метки
+            creationCalls shouldNotContain "list_labels"
+            creationCalls shouldNotContain "attach_label"
+        }
+
+        "заведи багфикс does not create a label absent from the catalog" {
+            val (boardId, cardId) = boardWithCard("Метки-багфикс", "Карточка под багфикс")
+            val catalogBefore =
+                json
+                    .readTree(get("/api/labels", alfa).body)
+                    .map { it["name"].asText() }
+                    .toSet()
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "заведи багфикс на карточке «Карточка под багфикс»")
+            pollUntilIdle(dialogId)
+
+            // в каталоге нет похожего слова — метку создавать нельзя
+            val fixCalls =
+                stub.requests
+                    .filter { it.lastUserText.contains("заведи багфикс на карточке") }
+                    .flatMap { it.toolCalls.map { c -> c.first } }
+            fixCalls shouldNotContain "create_label"
+            json
+                .readTree(get("/api/labels", alfa).body)
+                .map { it["name"].asText() }
+                .toSet() shouldBe catalogBefore
+            labelIdsOfCard(boardId, cardId) shouldBe emptyList()
+
+            val prompt = stub.requests.last { it.lastUserText.contains("заведи багфикс на карточке") }.systemText
+            prompt shouldContain "create_label"
+            prompt shouldContain "похожего"
+            prompt shouldContain "не создавай"
+        }
+
+        "повесь Баг on an existing card still ends with Баг on the card" {
+            val (boardId, cardId) = boardWithCard("Метки-повесь", "Карточка под явную метку")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "повесь Баг на карточке «Карточка под явную метку»")
+            pollUntilIdle(dialogId)
+
+            // конечное состояние сверяем через результат search_cards
+            send(dialogId, "что на карточке «явную метку»")
+            pollUntilIdle(dialogId)
+
+            val searchResult =
+                stub.requests
+                    .last()
+                    .toolContents
+                    .firstOrNull { json.readTree(it).has("cards") }
+            searchResult shouldNotBe null
+            val card =
+                json
+                    .readTree(searchResult!!)
+                    .path("cards")
+                    .firstOrNull { it["cardId"].asText() == cardId }
+            card shouldNotBe null
+            card!!.path("labels").map { it["name"].asText() } shouldBe listOf("Баг")
+        }
     }
 
     /** What the stub saw for one chat completion call. */
@@ -1465,6 +1649,9 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 userText.contains("список досок") ->
                     if (toolResult == null) toolCall("list_boards", emptyMap()) else text("Принято.")
                 userText.contains("найди диалог") -> searchDialogsScript(userText, toolResult)
+                userText.contains("заведи") -> attachLabelScript(userText, messages, toolResult)
+                userText.contains("повесь") -> attachLabelScript(userText, messages, toolResult)
+                userText.contains("создай карточку") -> createCardScript(userText, messages, toolResult)
                 else -> text("Принято.")
             }
         }
@@ -1631,6 +1818,127 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 return toolCall("search_dialogs", mapOf("query" to query))
             }
             return text("Нашёл диалогов: ${toolResult.path("dialogs").size()}.")
+        }
+
+        // 019: search_cards for the card named in «...», list_labels, then attach_label for
+        // every catalog label whose name matches the request words (case-insensitive, whole
+        // word or same stem). cardId and labelId come only from the tool results.
+        private fun attachLabelScript(
+            userText: String,
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val title = Regex("карточке «(.+?)»").find(userText)?.groupValues?.get(1) ?: return text("Принято.")
+                return toolCall("search_cards", mapOf("query" to title))
+            }
+            if (toolResult.has("cards")) {
+                if (toolResult.path("cards").isEmpty) return text("Карточку не нашёл — метку не прикрепил.")
+                return toolCall("list_labels", emptyMap())
+            }
+            if (toolResult.has("cards")) {
+                if (toolResult.path("cards").isEmpty) return text("Карточку не нашёл — метку не прикрепил.")
+                return toolCall("list_labels", emptyMap())
+            }
+            // both list_labels results and attach_label results keep the turn going
+            val labelsResult = if (toolResult.has("labels")) toolResult else toolNodes(messages).lastOrNull { it.has("labels") }
+            if (labelsResult != null) {
+                val words =
+                    Regex("(?:заведи|повесь) (.+?) на карточке")
+                        .find(userText)
+                        ?.groupValues
+                        ?.get(1)
+                        ?.lowercase()
+                        ?.split(Regex("\\s+"))
+                        ?: return text("Принято.")
+                val nodes = toolNodes(messages)
+                val cardId =
+                    nodes
+                        .firstOrNull { it.has("cards") }
+                        ?.path("cards")
+                        ?.firstOrNull()
+                        ?.get("cardId")
+                        ?.asText()
+                        ?: return text("Нет карточки из поиска.")
+                val attached = nodes.filter { it.has("labelId") && !it.has("cards") }.map { it["labelId"].asText() }.toSet()
+                val matched =
+                    labelsResult
+                        .path("labels")
+                        .filter { node -> words.any { word -> labelMatchesWord(word, node["name"].asText()) } }
+                        // одноимённые метки, differing only in case, are one label for the model
+                        .groupBy { it["name"].asText().lowercase() }
+                        .map { group -> group.value.maxBy { node -> if (node["name"].asText()[0].isUpperCase()) 1 else 0 }["id"].asText() }
+                val pending = matched.filter { it !in attached }
+                return when {
+                    pending.isEmpty() -> if (matched.isEmpty()) text("Совпадений в каталоге меток нет.") else text("Прикрепил метки.")
+                    else -> toolCall("attach_label", mapOf("cardId" to cardId, "labelId" to pending.first()))
+                }
+            }
+            return text("Принято.")
+        }
+
+        /** JSON-содержимое всех tool-сообщений после последней реплики человека. */
+        private fun toolNodes(messages: List<JsonNode>): List<JsonNode> =
+            messages
+                .filter { it["role"].asText() == "tool" }
+                .mapNotNull { runCatching { json.readTree(it.path("content").asText("")) }.getOrNull() }
+
+        /** Метка совпадает со словом дословно или по общему корню длиной не короче 4. */
+        private fun labelMatchesWord(
+            word: String,
+            name: String,
+        ): Boolean {
+            val w = word.lowercase()
+            val n = name.lowercase()
+            if (w == n) return true
+            val common = w.commonPrefixWith(n)
+            return common.length >= 4 && common.length >= minOf(w.length, n.length) - 1
+        }
+
+        /**
+         * "создай карточку <title>" in a bound dialog: read_board for the column id (from
+         * the system prompt board line), create_card with the first column of the result,
+         * then — per the CURRENT prompt — list_labels to compare the words with the
+         * catalog; the words match nothing, so no attach_label follows.
+         */
+        private fun createCardScript(
+            userText: String,
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            val title =
+                Regex("создай карточку (.+?)\\s*$").find(userText)?.groupValues?.get(1)
+                    ?: return text("Принято.")
+            if (toolResult == null) {
+                val boardId =
+                    messages
+                        .firstOrNull { it["role"].asText() == "system" }
+                        ?.path("content")
+                        ?.asText("")
+                        ?.let { Regex("Текущая доска диалога: id ([0-9a-f-]{36})").find(it)?.groupValues?.get(1) }
+                        ?: return text("Нет текущей доски.")
+                return toolCall("read_board", mapOf("boardId" to boardId))
+            }
+            if (toolResult.has("columns")) {
+                val column = toolResult.path("columns").firstOrNull() ?: return text("Нет колонок.")
+                return toolCall("create_card", mapOf("columnId" to column["id"].asText(), "title" to title))
+            }
+            if (toolResult.has("cardId")) {
+                // новый промпт: без совпадения со словом из каталога меток не вызываются
+                // ни list_labels, ни attach_label. Каталог слов скрипт знает из предыдущих
+                // результатов list_labels этого диалога.
+                val words = title.lowercase().split(Regex("\\s+"))
+                val knownNames =
+                    toolNodes(messages)
+                        .filter { it.has("labels") && !it.has("cards") }
+                        .flatMap { it.path("labels").toList() }
+                        .map { it["name"].asText() }
+                if (knownNames.any { name -> words.any { word -> labelMatchesWord(word, name) } }) {
+                    return toolCall("list_labels", emptyMap())
+                }
+                return text("Карточку создал без меток.")
+            }
+            return text("Принято.")
         }
 
         /** read_board for the board id named in the text, then delete_column on its first column. */
