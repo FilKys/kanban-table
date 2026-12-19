@@ -73,22 +73,25 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   }, [])
 
   // На открытой доске грузим только её полку: сначала запрос с boardId, при отказе — общий список
-  // с фильтром на клиенте, чтобы чужие доски не попадали в панель. На списке досок общий
-  // список своих сессий открытой полки: рабочие и архив, без поля поиска.
+  // с фильтром на клиенте, чтобы чужие доски не попадали в панель. На списке досок остаются
+  // только сессии без доски (boardId === null): рабочие и архив, без поля поиска.
   useEffect(() => {
     let cancelled = false
     const archived = tab === 'archived'
-    const take = (list: AssistantDialog[], scoped: boolean) => {
+    const take = (list: AssistantDialog[]) => {
       if (cancelled) return
-      setDialogs(scoped && boardId !== undefined ? list.filter((entry) => entry.boardId === boardId) : list)
+      setDialogs(
+        boardId === undefined
+          ? list.filter((entry) => entry.boardId === null)
+          : list.filter((entry) => entry.boardId === boardId),
+      )
     }
-    const load = (path: string, scoped: boolean) =>
-      apiGet<AssistantDialog[]>(path).then((list) => take(list, scoped))
+    const load = (path: string) => apiGet<AssistantDialog[]>(path).then(take)
     const request =
       boardId === undefined
-        ? load(`/api/assistant/dialogs?archived=${archived}`, false)
-        : load(`/api/assistant/dialogs?archived=${archived}&boardId=${boardId}`, true).catch(() =>
-            load(`/api/assistant/dialogs?archived=${archived}`, true),
+        ? load(`/api/assistant/dialogs?archived=${archived}`)
+        : load(`/api/assistant/dialogs?archived=${archived}&boardId=${boardId}`).catch(() =>
+            load(`/api/assistant/dialogs?archived=${archived}`),
           )
     request.catch((failure: unknown) => {
       if (!cancelled) setError(errorMessage(failure))

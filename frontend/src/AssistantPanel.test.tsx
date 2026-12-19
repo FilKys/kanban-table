@@ -407,9 +407,9 @@ test('уход с доски на список досок прячет откр�
 
   await user.click(screen.getByRole('button', { name: 'К списку досок' }))
 
-  // Переписка доски спрятана, на её месте список сессий открытой полки.
-  expect(await screen.findByText(DIALOG_TITLE)).toBeTruthy()
-  expect(screen.queryByText('добавь колонку Планы')).toBeNull()
+  // Переписка доски спрятана; сама сессия привязана к доске и на списке досок не показывается.
+  await waitFor(() => expect(screen.queryByText('добавь колонку Планы')).toBeNull())
+  expect(screen.queryByText(DIALOG_TITLE), 'сессия с boardId на списке досок не показывается').toBeNull()
   expect(screen.queryByRole('searchbox')).toBeNull()
 })
 
@@ -642,6 +642,21 @@ test('полка «Архив» на списке досок грузится о
   expect(withQ, 'архивная полка не должна ходить в сеть с параметром q').toEqual([])
 })
 
+test('на списке досок видна сессия с boardId null, а сессия с уже привязанным boardId не видна', async () => {
+  const FREE_TITLE = 'Свободная сессия без доски'
+  const BOUND_TITLE = 'Сессия, привязанная к доске'
+  active = [
+    dialog({ id: 'd-free', title: FREE_TITLE, boardId: null }),
+    dialog({ id: 'd-bound', title: BOUND_TITLE, boardId: BOARD_ID }),
+  ]
+  await openPanelOnList()
+
+  // Сервер отдаёт обе сессии: отсев по boardId делает клиент.
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false')).toBe(true))
+  expect(await screen.findByText(FREE_TITLE)).toBeTruthy()
+  expect(screen.queryByText(BOUND_TITLE), 'сессия с boardId на списке досок не показывается').toBeNull()
+})
+
 test('«Новый диалог» на списке досок создаёт сессию без boardId в теле запроса', async () => {
   const user = await openPanelOnList()
   await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
@@ -755,7 +770,7 @@ test('открытая на списке досок сессия без доск
   expect(bindingCalls()).toEqual([])
 })
 
-test('сессия другой доски при входе на новую доску не привязывается: переписка закрыта, показан список сессий новой доски', async () => {
+test('сессии другой доски нет на списке досок; после входа на доску показана только сессия этой доски, запрос привязки не отправляется', async () => {
   const session = dialog({
     id: SEARCH_DIALOG_ID,
     title: ACTIVE_ROW_TITLE,
@@ -766,10 +781,14 @@ test('сессия другой доски при входе на новую д�
   detail = session
   const user = await openPanelOnList()
 
-  await openSessionOnListThenBoard(user)
+  // На списке досок сессия, уже привязанная к доске, не показывается.
+  await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false')).toBe(true))
+  expect(screen.queryByText(ACTIVE_ROW_TITLE), 'сессия с boardId на списке досок не показывается').toBeNull()
+
+  await user.click(screen.getByRole('button', { name: new RegExp(`${BOARD_NAME}.*ревизия`) }))
+  await screen.findByRole('button', { name: 'К списку досок' })
 
   // Привязки нет: сессия остаётся у прежней доски.
-  await waitFor(() => expect(screen.queryByText(OPEN_SNIPPET), 'переписка должна закрыться при входе на доску').toBeNull())
   expect(bindingCalls(), 'привязка сессии другой доски не должна отправляться').toEqual([])
   // Панель показывает список сессий открытой доски.
   await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&boardId=${BOARD_ID}`)).toBe(true))
