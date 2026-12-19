@@ -118,6 +118,13 @@
       "status": "planned",
       "spec": "019",
       "slug": "assistant-card-labels"
+    },
+    {
+      "title": "Неначатый диалог не сохраняется",
+      "description": "Неначатый диалог не сохраняется",
+      "status": "planned",
+      "spec": "020",
+      "slug": "assistant-unstarted-dialog"
     }
   ]
 }
