@@ -104,6 +104,13 @@
       "status": "planned",
       "spec": "017",
       "slug": "assistant-chat"
+    },
+    {
+      "title": "Поиск карточек",
+      "description": "Поиск карточек",
+      "status": "planned",
+      "spec": "018",
+      "slug": "search-cards"
     }
   ]
 }
