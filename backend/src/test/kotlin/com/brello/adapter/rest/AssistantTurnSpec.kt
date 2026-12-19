@@ -21,8 +21,8 @@ import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
 import java.net.BindException
 import java.net.InetAddress
-import java.net.URLEncoder
 import java.net.InetSocketAddress
+import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -678,7 +678,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                         ?.path("content")
                         ?.asText("")
                         ?.let { Regex("Текущая доска диалога: id ([0-9a-f-]{36})").find(it)?.groupValues?.get(1) }
-                    ?: return text("Нет текущей доски.")
+                        ?: return text("Нет текущей доски.")
                 return toolCall("create_column", mapOf("boardId" to boardId, "name" to "привязка-готово"))
             }
             return text("Готово.")
