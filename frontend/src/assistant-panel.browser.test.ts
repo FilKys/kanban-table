@@ -284,6 +284,40 @@ describe('T006: поле ввода открытой сессии не приж�
     ).toBeLessThanOrEqual(panelRect.bottom + 1)
   })
 
+  test('кнопка «Отправить» не растёт вместе с полем', async () => {
+    const { field } = await openDialogView()
+
+    const form = field.closest('form')
+    if (!form) throw new Error('не нашёл form вокруг поля ввода')
+    const button = Array.from(form.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Отправить')
+    if (!button) throw new Error('в форме поля ввода нет кнопки с текстом «Отправить»')
+
+    const emptyHeight = button.getBoundingClientRect().height
+
+    setFieldValue(field, EIGHT_LINES)
+    await frame()
+    await frame()
+
+    const buttonRect = button.getBoundingClientRect()
+    const fieldRect = field.getBoundingClientRect()
+    expect(
+      Math.abs(buttonRect.height - emptyHeight),
+      `высота кнопки не должна меняться от текста: с пустым полем ${emptyHeight.toFixed(1)}px, после восьми строк ${buttonRect.height.toFixed(1)}px`,
+    ).toBeLessThanOrEqual(2)
+    expect(
+      buttonRect.height,
+      `кнопка должна быть ниже поля: кнопка ${buttonRect.height.toFixed(1)}px, поле ${fieldRect.height.toFixed(1)}px`,
+    ).toBeLessThan(fieldRect.height)
+    // Кнопка на второй строке: она не должна заходить выше нижней кромки поля.
+    // Короткая кнопка рядом с полем — допустима, эта ветка её не трогает.
+    if (buttonRect.top >= fieldRect.bottom - 1) {
+      expect(
+        buttonRect.top,
+        `кнопка на второй строке не должна быть выше нижней кромки поля: кнопка top=${buttonRect.top.toFixed(1)}px, поле bottom=${fieldRect.bottom.toFixed(1)}px`,
+      ).toBeGreaterThanOrEqual(fieldRect.bottom)
+    }
+  })
+
   test('Enter отправляет набранный текст одной репликой', async () => {
     const { field } = await openDialogView()
 

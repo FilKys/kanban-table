@@ -368,7 +368,7 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
 
           {detail.status === 'active' && (
             <form
-              className="inline-form"
+              className="inline-form assistant-compose"
               onSubmit={(event) => {
                 event.preventDefault()
                 void send()

@@ -867,6 +867,11 @@ body {
   flex: 0 0 auto;
 }
 
+.assistant-compose {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
 .field-compact {
   padding: 8px 10px;
   font-size: 13px;
