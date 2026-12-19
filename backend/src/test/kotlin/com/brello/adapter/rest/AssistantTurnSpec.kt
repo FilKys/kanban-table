@@ -18,6 +18,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import org.slf4j.LoggerFactory
 import java.net.BindException
 import java.net.InetAddress
@@ -1446,6 +1447,118 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                     .firstOrNull { it["cardId"].asText() == cardId }
             card shouldNotBe null
             card!!.path("labels").map { it["name"].asText() } shouldBe listOf("Баг")
+        }
+
+        // ----- Неначатый диалог (020-assistant-unstarted-dialog, US1) -----
+
+        /** id своих рабочих диалогов; по нему видно, появилась ли новая сессия. */
+        fun activeDialogIds(): List<String> {
+            val response = get("/api/assistant/dialogs?archived=false", alfa)
+            response.status shouldBe 200
+            return json.readTree(response.body).map { it["id"].asText() }
+        }
+
+        "POST /api/assistant/dialogs with a non-blank text starts the dialog and returns the user entry" {
+            val boardId = createBoard("Черновик-доска")
+            val text = "первая фраза черновика"
+
+            val response = post("/api/assistant/dialogs", """{"text":"$text","boardId":"$boardId"}""", alfa)
+
+            response.status shouldBe 201
+            val body = json.readTree(response.body)
+            val userBodies = body["entries"].toList().filter { it["kind"].asText() == "user" }.map { it["body"].asText() }
+            userBodies shouldContain text
+            body["title"].asText() shouldStartWith "первая фраза"
+            body["boardId"].asText() shouldBe boardId
+        }
+
+        "POST /api/assistant/dialogs with a blank or empty text answers 400 and starts no dialog" {
+            val before = activeDialogIds()
+
+            for (text in listOf("", "   ")) {
+                val response = post("/api/assistant/dialogs", """{"text":"$text"}""", alfa)
+
+                response.status shouldBe 400
+                response.body shouldContain "Текст сообщения не может быть пустым"
+            }
+
+            activeDialogIds() shouldBe before
+        }
+
+        "POST /api/assistant/dialogs with text under an unreachable model answers 503, starts no dialog and takes no slot" {
+            val before = activeDialogIds()
+            stub.stop()
+            try {
+                val response = post("/api/assistant/dialogs", """{"text":"фраза без модели"}""", alfa)
+
+                response.status shouldBe 503
+                response.body shouldContain "Модель недоступна"
+
+                // Строки нет: диалог не начат.
+                activeDialogIds() shouldBe before
+            } finally {
+                stub.start()
+            }
+
+            // Отказ не занял место в очереди: следующий ход место получает.
+            val follower = createDialog()
+            val following = send(follower, "привет снова")
+            following["turn"].asText() shouldNotBe "rejected"
+            pollUntilIdle(follower)
+        }
+
+        "POST /api/assistant/dialogs with text with a full queue answers 429 Запрос отклонён and starts no dialog" {
+            val hold = CountDownLatch(1)
+            stub.hold = hold
+            val fillers = List(3) { createDialog() }
+            try {
+                // one running + two queued fill max-concurrent 1 and queue-limit 2
+                fillers.forEachIndexed { index, dialogId ->
+                    send(dialogId, "держи $index")["turn"].asText() shouldNotBe "rejected"
+                }
+
+                val before = activeDialogIds()
+                val response = post("/api/assistant/dialogs", """{"text":"фраза в полную очередь"}""", alfa)
+
+                response.status shouldBe 429
+                response.body shouldContain "Запрос отклонён"
+
+                // Строки нет: диалог не начат, место в очереди не занято.
+                activeDialogIds() shouldBe before
+            } finally {
+                stub.hold = null
+                hold.countDown()
+            }
+            fillers.forEach { pollUntilIdle(it, capSeconds = 30) }
+        }
+
+        "POST /api/assistant/dialogs with a non-string text answers 400 Поле text обязательно and starts no dialog" {
+            val before = activeDialogIds()
+
+            val response = post("/api/assistant/dialogs", """{"text":123}""", alfa)
+
+            response.status shouldBe 400
+            response.body shouldContain "Поле text обязательно"
+            activeDialogIds() shouldBe before
+        }
+
+        "POST /api/assistant/dialogs with a null text answers 400 Поле text обязательно and starts no dialog" {
+            val before = activeDialogIds()
+
+            val response = post("/api/assistant/dialogs", """{"text":null}""", alfa)
+
+            response.status shouldBe 400
+            response.body shouldContain "Поле text обязательно"
+            activeDialogIds() shouldBe before
+        }
+
+        "POST /api/assistant/dialogs with a non-uuid boardId answers 400 and starts no dialog" {
+            val before = activeDialogIds()
+
+            val response = post("/api/assistant/dialogs", """{"text":"фраза на доску","boardId":"не-uuid"}""", alfa)
+
+            response.status shouldBe 400
+            activeDialogIds() shouldBe before
         }
     }
 

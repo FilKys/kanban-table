@@ -26,6 +26,18 @@ interface AssistantStore {
         boardId: UUID? = null,
     ): AssistantDialog
 
+    /**
+     * Начало диалога первой репликой: [id] задаёт вызывающий; строка диалога, реплика user
+     * и заголовок (пока он пуст) пишутся вместе, [text] непустой обязателен.
+     */
+    fun startDialog(
+        id: UUID,
+        userId: UUID,
+        boardId: UUID?,
+        text: String,
+        title: String,
+    ): AssistantDialog
+
     fun listDialogs(
         userId: UUID,
         status: DialogStatus,
@@ -140,6 +152,16 @@ class ModelException(
     override val message: String,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
+
+/** Модель недоступна: ход не начат, реплика не записана. */
+class ModelUnavailableException(
+    override val message: String,
+) : RuntimeException(message)
+
+/** Очередь не приняла ход: реплика не записана, места ход не занял. */
+class TurnRejectedException(
+    override val message: String,
+) : RuntimeException(message)
 
 /** Порт локальной модели (OpenAI-совместимый chat completions). */
 interface ModelClient {

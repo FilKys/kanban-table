@@ -9,6 +9,7 @@ import com.brello.domain.EntryKind
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -16,6 +17,7 @@ import java.util.UUID
 @Repository
 class JdbcAssistantStore(
     private val jdbc: JdbcTemplate,
+    private val transactions: TransactionTemplate,
 ) : AssistantStore {
     override fun createDialog(
         userId: UUID,
@@ -23,6 +25,29 @@ class JdbcAssistantStore(
     ): AssistantDialog {
         val id = UUID.randomUUID()
         jdbc.update("INSERT INTO assistant_dialogs (id, user_id, board_id) VALUES (?, ?, ?)", id, userId, boardId)
+        return findDialog(id) ?: throw IllegalStateException("Диалог не найден после вставки")
+    }
+
+    override fun startDialog(
+        id: UUID,
+        userId: UUID,
+        boardId: UUID?,
+        text: String,
+        title: String,
+    ): AssistantDialog {
+        // Строка диалога и реплика человека фиксируются одной транзакцией: либо обе, либо ни одной.
+        transactions.execute {
+            jdbc.update("INSERT INTO assistant_dialogs (id, user_id, board_id, title) VALUES (?, ?, ?, ?)", id, userId, boardId, title)
+            jdbc.update(
+                "INSERT INTO assistant_entries (id, dialog_id, kind, body, tool_name, tool_args, created_at) " +
+                    "VALUES (?, ?, ?, ?, NULL, NULL, clock_timestamp())",
+                UUID.randomUUID(),
+                id,
+                EntryKind.USER.value,
+                text,
+            )
+            jdbc.update("UPDATE assistant_dialogs SET updated_at = now() WHERE id = ?", id)
+        }
         return findDialog(id) ?: throw IllegalStateException("Диалог не найден после вставки")
     }
 

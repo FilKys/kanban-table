@@ -73,15 +73,23 @@ let calls: Call[]
 // Ставит GET открытого диалога на паузу: держим загрузку, пока тест проверит промежуточное состояние.
 let holdDetail = false
 let releaseDetail: (() => void) | null = null
+// Отказ создания с текстом: 503 «Модель недоступна» или 429 «Запрос отклонён»; 0 — успешный ответ.
+let createTextFailure: 0 | 503 | 429 = 0
+// Ставит POST создания с текстом на паузу: держим ответ, пока тест проверит промежуточное состояние.
+let holdCreate = false
+let releaseCreate: (() => void) | null = null
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-function boardModel() {
+const SECOND_BOARD_ID = 'b-2'
+const SECOND_BOARD_NAME = 'Проект Бета'
+
+function boardModel(id: string = BOARD_ID, name: string = BOARD_NAME) {
   return {
-    id: BOARD_ID,
-    name: BOARD_NAME,
+    id,
+    name,
     revision: 1,
     authorId: 'author-1',
     columns: [{ id: 'col-1', name: 'Сделать', position: 0, cards: [] }],
@@ -96,8 +104,13 @@ function route(method: string, path: string, body: string | null = null): Respon
   const search = decodeURIComponent(path).match(/^\/api\/assistant\/dialogs\?archived=(true|false)&q=(.+)$/)
   if (search) return json(search[1] === 'true' ? searchArchived : searchResults)
   if (path === '/api/me') return json({ id: 'u-1', login: 'alfa', displayName: 'Альфа' })
-  if (method === 'GET' && path === '/api/boards') return json([{ id: BOARD_ID, name: BOARD_NAME, revision: 1 }])
+  if (method === 'GET' && path === '/api/boards')
+    return json([
+      { id: BOARD_ID, name: BOARD_NAME, revision: 1 },
+      { id: SECOND_BOARD_ID, name: SECOND_BOARD_NAME, revision: 1 },
+    ])
   if (method === 'GET' && path === `/api/boards/${BOARD_ID}`) return json(boardModel())
+  if (method === 'GET' && path === `/api/boards/${SECOND_BOARD_ID}`) return json(boardModel(SECOND_BOARD_ID, SECOND_BOARD_NAME))
   if (method === 'GET' && path === '/api/labels') return json([])
   if (method === 'GET' && path === '/api/assistant/dialogs?archived=false') return json(active)
   if (method === 'GET' && path === '/api/assistant/dialogs?archived=true') return json(archived)
@@ -111,6 +124,36 @@ function route(method: string, path: string, body: string | null = null): Respon
     return json(detail)
   }
   if (method === 'POST' && path === '/api/assistant/dialogs') {
+    const sent = body === null ? {} : (JSON.parse(body) as { text?: string; boardId?: string | null })
+    const text = typeof sent.text === 'string' ? sent.text : ''
+    if (text.trim() !== '') {
+      // Первая фраза начинает диалог: в ответе уже есть реплика человека (020).
+      if (createTextFailure !== 0) {
+        const message = createTextFailure === 503 ? 'Модель недоступна' : 'Запрос отклонён'
+        return json({ message }, createTextFailure)
+      }
+      const started: Dialog = dialog({
+        id: 'd-started',
+        title: text.trim().slice(0, 20),
+        boardId: sent.boardId ?? null,
+        entries: [{ id: 'e-first', kind: 'user', body: text, toolName: null }],
+      })
+      active = [...active, started]
+      if (holdCreate) {
+        // Отказ решается в момент release: пока ответ на паузе, тест может поменять createTextFailure.
+        return new Promise<Response>((resolve) => {
+          releaseCreate = () => {
+            if (createTextFailure !== 0) {
+              const message = createTextFailure === 503 ? 'Модель недоступна' : 'Запрос отклонён'
+              resolve(json({ message }, createTextFailure))
+            } else {
+              resolve(json(started))
+            }
+          }
+        })
+      }
+      return json(started)
+    }
     const created: Dialog = dialog({ id: 'd-new', title: 'Черновик', boardId: BOARD_ID, entries: [] })
     active = [...active, created]
     return json(created)
@@ -150,6 +193,9 @@ beforeEach(() => {
   calls = []
   holdDetail = false
   releaseDetail = null
+  createTextFailure = 0
+  holdCreate = false
+  releaseCreate = null
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -340,17 +386,33 @@ test('на открытой доске список диалогов запра�
   await waitFor(() => expect(called('GET', '/api/assistant/dialogs?archived=false&boardId=b-1')).toBe(true))
 })
 
-test('«Новый диалог» на открытой доске создаёт диалог с boardId этой доски', async () => {
+test('«Новый диалог» на открытой доске: клик не ходит в сеть, первая фраза уходит с boardId этой доски, после «Вернуться» сессия в списке доски', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
   const user = await openBoardAndPanel()
-
   await user.click(screen.getByRole('button', { name: 'Новый диалог' }))
+
+  expect(
+    assistantCalls().filter((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs'),
+    'клик по «Новый диалог» не должен ходить в сеть',
+  ).toEqual([])
+
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  await user.type(box, 'добавь колонку Планы')
+  await user.keyboard('{Enter}')
 
   await waitFor(() => {
     const created = assistantCalls().find((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs')
-    expect(created).toBeTruthy()
-    const sent = JSON.parse(created?.body ?? '{}') as { boardId?: string }
+    expect(created, 'первая фраза должна начинать диалог').toBeTruthy()
+    const sent = JSON.parse(created?.body ?? '{}') as { text?: string; boardId?: string }
+    expect(sent.text).toBe('добавь колонку Планы')
     expect(sent.boardId).toBe(BOARD_ID)
   })
+  expect(await screen.findByText('добавь колонку Планы')).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.getByText('добавь колонку Планы')).toBeTruthy()
 })
 
 test('на открытой доске в панели нет поля поиска', async () => {
@@ -475,15 +537,25 @@ test('«Вернуться» возвращает к списку: оба наз
   expect(screen.queryByRole('button', { name: /в архив/i })).toBeNull()
 })
 
-test('«Новый диалог» открывает созданный пустой диалог вместо списка', async () => {
+test('«Новый диалог» открывает экран диалога вместо списка без пустой сессии в списке', async () => {
   active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
   const user = await openBoardAndPanel()
   await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
 
-  expect(called('POST', '/api/assistant/dialogs')).toBe(true)
   expect(await screen.findByRole('textbox', { name: 'Сообщение Брелло' })).toBeTruthy()
   expect(screen.queryByText(EMPTY_DIALOGS)).toBeNull()
   expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+
+  // Первая фраза начинает диалог: в списке появляются прежняя сессия и начатая, пустого «Черновика» нет.
+  const box = screen.getByRole('textbox', { name: 'Сообщение Брелло' }) as HTMLTextAreaElement
+  await user.type(box, 'черновик-старт')
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(screen.getByText('черновик-старт')).toBeTruthy())
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.getByText('черновик-старт')).toBeTruthy()
 })
 
 test('«В архив» из открытого диалога возвращает к рабочему списку без этого диалога и без ленты', async () => {
@@ -657,19 +729,34 @@ test('на списке досок видна сессия с boardId null, а �
   expect(screen.queryByText(BOUND_TITLE), 'сессия с boardId на списке досок не показывается').toBeNull()
 })
 
-test('«Новый диалог» на списке досок создаёт сессию без boardId в теле запроса', async () => {
+test('«Новый диалог» на списке досок: клик не создаёт сессию, первая фраза уходит без boardId в теле запроса', async () => {
   const user = await openPanelOnList()
   await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
 
+  expect(
+    assistantCalls().filter((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs'),
+    'клик по «Новый диалог» на списке досок не должен ходить в сеть',
+  ).toEqual([])
+
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  await user.type(box, 'свободная фраза без доски')
+  await user.keyboard('{Enter}')
+
   await waitFor(() => {
     const created = assistantCalls().find((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs')
-    expect(created, 'POST /api/assistant/dialogs должен быть отправлен').toBeTruthy()
-    const sent = JSON.parse(created?.body ?? '{}') as { boardId?: string | null }
+    expect(created, 'первая фраза должна начинать диалог одним POST').toBeTruthy()
+    const sent = JSON.parse(created?.body ?? '{}') as { text?: string; boardId?: string | null }
+    expect(sent.text).toBe('свободная фраза без доски')
     expect(
       Object.prototype.hasOwnProperty.call(sent, 'boardId') ? sent.boardId : undefined,
-      'на списке досок сессия создаётся без boardId в теле запроса',
+      'на списке досок сессия начинается без boardId в теле запроса',
     ).toBeUndefined()
   })
+
+  // US1-7 до конца: после «Вернуться» сессия видна среди сессий без доски.
+  // Заголовок сессии — начало фразы (TITLE_MAX), поэтому ищем по префиксу.
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  expect(await screen.findByText(/свободная фраза/)).toBeTruthy()
 })
 
 // ---- T016: подписи реплик в ленте (US5, FR-011, feature 017-assistant-chat) ----
@@ -940,4 +1027,241 @@ test('событие assistant не ломает живое обновление
   expect(await screen.findByText('Планы'), 'живой канал должен обновлять доску').toBeTruthy()
   expect(screen.getByText('ревизия 2')).toBeTruthy()
   expect(screen.queryByText('Это делает Брелло')).toBeNull()
+})
+
+// ---- 020-assistant-unstarted-dialog: черновик без сессии (US1, FR-001..FR-005) ----
+
+function createDialogCalls(): Call[] {
+  return assistantCalls().filter((call) => call.method === 'POST' && call.path === '/api/assistant/dialogs')
+}
+
+test('«Новый диалог» открывает черновик без запроса на сервер: поле и «Вернуться» вместо списка, «В архив» нет', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const user = await openBoardAndPanel()
+
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  expect(
+    createDialogCalls(),
+    '«Новый диалог» не должен вызывать POST /api/assistant/dialogs, пока не отправлена первая фраза',
+  ).toEqual([])
+  expect(await screen.findByRole('textbox', { name: 'Сообщение Брелло' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
+  expect(screen.queryByText(EMPTY_DIALOGS)).toBeNull()
+  expect(screen.queryByText(OTHER_TITLE)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Новый диалог' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /в архив/i })).toBeNull()
+})
+
+test('«Вернуться» из черновика, закрытие и повторное открытие панели не добавляют сессию', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(createDialogCalls(), 'вернувшись из черновика без фразы, сессию создавать не нужно').toEqual([])
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+
+  await user.click(brelloButton())
+  await user.click(brelloButton())
+
+  expect(createDialogCalls(), 'закрытие и открытие панели не должно создавать сессию').toEqual([])
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+})
+
+test('черновик с одними пробелами не уходит на сервер и не начинается: вернулись — прежний список', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+
+  await user.type(box, '   ')
+  await user.keyboard('{Enter}')
+
+  expect(createDialogCalls(), 'пробелы не должны начинать диалог').toEqual([])
+  expect(messageCalls(), 'пробелы не должны уходить на сервер').toEqual([])
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+})
+
+test('первая фраза начинает диалог на доске нажатия «Новый диалог», даже если до отправки открыли другую доску, и реплика видна', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+  expect(createDialogCalls()).toEqual([])
+
+  // До отправки ушли на другую доску.
+  await user.click(screen.getByRole('button', { name: 'К списку досок' }))
+  await user.click(screen.getByRole('button', { name: new RegExp(`${SECOND_BOARD_NAME}.*ревизия`) }))
+  await screen.findByRole('button', { name: 'К списку досок' })
+
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  await user.type(box, 'перенеси карточку Степа в Готово')
+  await user.keyboard('{Enter}')
+
+  await waitFor(() => {
+    const created = createDialogCalls()
+    expect(created, 'первая фраза должна уйти одним POST /api/assistant/dialogs').toHaveLength(1)
+    const sent = JSON.parse(created[0]?.body ?? '{}') as { text?: string; boardId?: string }
+    expect(sent.text).toBe('перенеси карточку Степа в Готово')
+    expect(sent.boardId, 'диалог должен начаться на доске, где нажали «Новый диалог»').toBe(BOARD_ID)
+  })
+  expect(await screen.findByText('перенеси карточку Степа в Готово')).toBeTruthy()
+})
+
+// ---- 020 US2: отказ не начинает диалог (FR-006, сценарии US2-1..3) ----
+
+async function openDraftOnBoard(): Promise<{
+  user: ReturnType<typeof userEvent.setup>
+  box: HTMLTextAreaElement
+}> {
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  return { user, box }
+}
+
+test('первая фраза при недоступной модели: «Модель недоступна», текст в поле, черновик на месте, списка не пополняет', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const { user, box } = await openDraftOnBoard()
+  await user.type(box, 'фраза без модели')
+  createTextFailure = 503
+
+  await user.keyboard('{Enter}')
+
+  expect(await screen.findByText(/Модель недоступна/)).toBeTruthy()
+  const kept = screen.getByRole('textbox', { name: 'Сообщение Брелло' }) as HTMLTextAreaElement
+  expect(kept.value, 'текст должен остаться в поле после отказа').toBe('фраза без модели')
+  expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
+
+  // Черновик не превратился в сессию: в списке только прежняя сессия.
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.queryByText('фраза без модели'), 'отказ не должен заводить сессию в списке').toBeNull()
+})
+
+test('первая фраза при полной очереди: «Запрос отклонён», текст в поле, черновик на месте, списка не пополняет', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const { user, box } = await openDraftOnBoard()
+  await user.type(box, 'фраза в полную очередь')
+  createTextFailure = 429
+
+  await user.keyboard('{Enter}')
+
+  expect(await screen.findByText(/Запрос отклонён/)).toBeTruthy()
+  const kept = screen.getByRole('textbox', { name: 'Сообщение Брелло' }) as HTMLTextAreaElement
+  expect(kept.value, 'текст должен остаться в поле после отказа').toBe('фраза в полную очередь')
+  expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.queryByText('фраза в полную очередь'), 'отказ не должен заводить сессию в списке').toBeNull()
+})
+
+test('после отказа повторная отправка той же фразы начинает диалог: реплика видна, баннера больше нет', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const { user, box } = await openDraftOnBoard()
+  await user.type(box, 'фраза без модели')
+  createTextFailure = 503
+  await user.keyboard('{Enter}')
+  await screen.findByText(/Модель недоступна/)
+
+  createTextFailure = 0
+  await user.keyboard('{Enter}')
+
+  expect(await screen.findByText('фраза без модели')).toBeTruthy()
+  expect(screen.queryByText(/Модель недоступна/)).toBeNull()
+})
+
+// ---- 020 FR-002: черновой текст не сохраняется ----
+
+test('набранный в черновике текст не сохраняется: после «Вернуться» «Новый диалог» открывается с пустым полем', async () => {
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+  const box = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  await user.type(box, 'черновой текст не должен сохраниться')
+
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  const reopened = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  expect(reopened.value, 'неотправленный черновой текст не должен остаться в поле').toBe('')
+})
+
+// ---- 020: шкала на черновике ----
+
+test('шкала на черновике показывает «0 / N» по пределу загруженных сессий, а не заполнение чужого диалога', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID, promptTokens: 1200, contextTokens: 16384 })]
+  const user = await openBoardAndPanel()
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+
+  await screen.findByRole('textbox', { name: 'Сообщение Брелло' })
+
+  const meter = document.querySelector('.assistant-meter-text')?.textContent ?? ''
+  expect(meter.replace(/[\s\u00a0]/g, ''), 'на черновике заполнение нулевое: 0 / 16 384').toBe('0/16384')
+})
+
+// ---- 020: гонка «отправка → Вернуться → снова Новый диалог» и поздний отказ брошенного черновика ----
+
+test('гонка: «Вернуться» и снова «Новый диалог» пока первый POST в полёте — второй черновик остаётся со своим текстом, список после «Вернуться» показывает начатую сессию', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const { user, box } = await openDraftOnBoard()
+  await user.type(box, 'первая фраза гонки')
+  holdCreate = true
+
+  await user.keyboard('{Enter}')
+  await waitFor(() => {
+    expect(createDialogCalls(), 'первый POST должен быть в полёте').toHaveLength(1)
+  })
+
+  // Бросаем черновик и открываем новый на той же доске, пока ответ не пришёл.
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  await user.click(await screen.findByRole('button', { name: 'Новый диалог' }))
+  const second = (await screen.findByRole('textbox', { name: 'Сообщение Брелло' })) as HTMLTextAreaElement
+  await user.type(second, 'фраза второго черновика')
+
+  // Пришёл 201 брошенного запроса.
+  await act(async () => {
+    releaseCreate?.()
+    releaseCreate = null
+  })
+
+  // Второй черновик остался: его текст в поле, реплика первой фразы в ленту не попала.
+  const kept = screen.getByRole('textbox', { name: 'Сообщение Брелло' }) as HTMLTextAreaElement
+  expect(kept.value, 'второй черновик должен остаться со своим текстом').toBe('фраза второго черновика')
+  expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
+  expect(screen.queryByText('первая фраза гонки'), 'ответ брошенного черновика не должен открыть его ленту').toBeNull()
+
+  // После «Вернуться» список показывает начатую сессию.
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+  expect(screen.getByText(/первая фраза гонки/), 'начатая сессия должна быть в списке').toBeTruthy()
+})
+
+test('поздний отказ брошенного черновика не показывает баннер над списком', async () => {
+  active = [dialog({ id: 'd-2', title: OTHER_TITLE, boardId: BOARD_ID })]
+  const { user, box } = await openDraftOnBoard()
+  await user.type(box, 'фраза брошенного черновика')
+  createTextFailure = 429
+  holdCreate = true
+
+  await user.keyboard('{Enter}')
+  await waitFor(() => {
+    expect(createDialogCalls()).toHaveLength(1)
+  })
+
+  // Ушли к списку до того, как пришёл отказ.
+  await user.click(screen.getByRole('button', { name: /Вернуться/ }))
+  expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
+
+  await act(async () => {
+    releaseCreate?.()
+    releaseCreate = null
+  })
+
+  expect(screen.queryByText(/Запрос отклонён/), 'баннер брошенного черновика не должен появиться над списком').toBeNull()
+  expect(screen.getByText(OTHER_TITLE)).toBeTruthy()
 })
