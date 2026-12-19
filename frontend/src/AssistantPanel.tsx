@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiGet, apiSend, apiSendJson, type AssistantDialog, type AssistantSearchRow } from './api'
+import { apiGet, apiSend, apiSendJson, type AssistantDialog } from './api'
 
 type Tab = 'active' | 'archived'
 
@@ -18,6 +18,27 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Сервер недоступен'
 }
 
+const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+
+function formatTime(date: Date): string {
+  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** Время последней реплики: сегодня — часы и минуты, раньше — день, короткий месяц и время. */
+function formatLastMessageAt(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+  return sameDay ? formatTime(date) : `${date.getDate()} ${SHORT_MONTHS[date.getMonth()]} ${formatTime(date)}`
+}
+
+/** Реплика человека или Брелло время задаёт; шаг инструмента и маркер — нет. */
+function hasReplies(dialog: AssistantDialog): boolean {
+  return dialog.entries.some((entry) => entry.kind === 'user' || entry.kind === 'assistant')
+}
+
 /** Правая плита помощника: список диалогов, лента шагов, шкала окна и поле ввода. Закрытой её нет в дереве. */
 function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: string) => void; boardId?: string }) {
   const [tab, setTab] = useState<Tab>('active')
@@ -28,10 +49,10 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   const [error, setError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const [query, setQuery] = useState('')
-  const [rows, setRows] = useState<AssistantSearchRow[] | null>(null)
 
+  const messageFieldRef = useRef<HTMLTextAreaElement | null>(null)
   const openIdRef = useRef<string | null>(null)
+  const detailRef = useRef<AssistantDialog | null>(null)
   const shownBoardRef = useRef<string | null>(null)
   const onOpenBoardRef = useRef(onOpenBoard)
   const prevBoardRef = useRef(boardId)
@@ -39,6 +60,10 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   useEffect(() => {
     onOpenBoardRef.current = onOpenBoard
   }, [onOpenBoard])
+
+  useEffect(() => {
+    detailRef.current = detail
+  }, [detail])
 
   // Доска, которую открыл помощник, показывается один раз на значение openBoardId.
   const showBoardOf = useCallback((next: AssistantDialog) => {
@@ -48,10 +73,9 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   }, [])
 
   // На открытой доске грузим только её полку: сначала запрос с boardId, при отказе — общий список
-  // с фильтром на клиенте, чтобы чужие доски не попадали в панель. На списке досок общего
-  // списка сессий нет — там работает поиск по полке.
+  // с фильтром на клиенте, чтобы чужие доски не попадали в панель. На списке досок общий
+  // список своих сессий открытой полки: рабочие и архив, без поля поиска.
   useEffect(() => {
-    if (boardId === undefined) return
     let cancelled = false
     const archived = tab === 'archived'
     const take = (list: AssistantDialog[], scoped: boolean) => {
@@ -74,37 +98,27 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     }
   }, [tab, listVersion, boardId])
 
-  // Поиск по открытой полке: на списке досок запрос идёт только с непустым q, пустое поле ничего не ищет.
-  useEffect(() => {
-    if (boardId !== undefined) return
-    const q = query.trim()
-    if (q === '') {
-      setRows(null)
-      return
-    }
-    let cancelled = false
-    apiGet<AssistantSearchRow[]>(`/api/assistant/dialogs?archived=${tab === 'archived'}&q=${q}`)
-      .then((found) => {
-        if (!cancelled) setRows(found)
-      })
-      .catch((failure: unknown) => {
-        if (!cancelled) setError(errorMessage(failure))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [query, tab, boardId])
-
-  // Уход с доски на список досок прячет открытую переписку и возвращает режим поиска.
+  // Уход с доски на список досок прячет открытую переписку и возвращает список сессий.
+  // Вход со списка досок на доску при открытой переписке закрывает её; сессия без доски
+  // привязывается к открытой, сессия другой доски остаётся у прежней.
   useEffect(() => {
     const prev = prevBoardRef.current
     prevBoardRef.current = boardId
-    if (prev === undefined || boardId !== undefined) return
+    const leavingBoard = prev !== undefined && boardId === undefined
+    const enteringBoard = prev === undefined && boardId !== undefined
+    if (!leavingBoard && !enteringBoard) return
+    const opened = detailRef.current
+    if (enteringBoard && opened !== null && openIdRef.current !== null) {
+      if (opened.boardId === boardId) return // сессия уже на этой доске (например, создала её Брелло)
+      if (opened.boardId === null && boardId !== undefined) {
+        apiSend('POST', `/api/assistant/dialogs/${opened.id}/board`, { boardId })
+          .then(() => setListVersion((version) => version + 1))
+          .catch((failure: unknown) => setError(errorMessage(failure)))
+      }
+    }
     openIdRef.current = null
     setOpenId(null)
     setDetail(null)
-    setQuery('')
-    setRows(null)
     setError(null)
   }, [boardId])
 
@@ -141,7 +155,6 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   function switchTab(next: Tab) {
     if (next === tab) return
     setDialogs(null)
-    setRows(null)
     setOpenId(null)
     openIdRef.current = null
     setDetail(null)
@@ -160,6 +173,11 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
       if (openIdRef.current !== id) return
       setDetail(next)
       showBoardOf(next)
+      // Открытие снимает метку непрочитанного: сервер пометку сбыл, в локальном списке гасим сами,
+      // чтобы точка пропала сразу и после возврата к списку без перезагрузки.
+      setDialogs((current) =>
+        current === null ? current : current.map((entry) => (entry.id === id ? { ...entry, unread: false } : entry)),
+      )
     } catch (failure) {
       if (openIdRef.current === id) setError(errorMessage(failure))
     }
@@ -198,14 +216,6 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     }
   }
 
-  // «Перейти» у результата поиска: с доской — открыть доску и переписку, без доски — только переписку.
-  function goToResult(row: AssistantSearchRow) {
-    setQuery('')
-    setRows(null)
-    if (row.boardId !== null) onOpenBoardRef.current(row.boardId)
-    void selectDialog(row.id)
-  }
-
   async function send() {
     const trimmed = text.trim()
     if (trimmed === '' || detail === null || sending) return
@@ -225,6 +235,14 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   }
 
   const fill = detail === null || detail.contextTokens <= 0 ? 0 : Math.min(100, (detail.promptTokens / detail.contextTokens) * 100)
+
+  // Поле сообщения растёт вместе с текстом до потолка 160px, дальше текст листается внутри поля.
+  useEffect(() => {
+    const field = messageFieldRef.current
+    if (field === null) return
+    field.style.height = 'auto'
+    field.style.height = `${Math.min(160, field.scrollHeight)}px`
+  }, [text])
 
   const dialogOpen = openId !== null
 
@@ -267,39 +285,7 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
         </p>
       )}
 
-      {!dialogOpen && (boardId === undefined ? (
-        // Режим поиска на списке досок: пустое поле — подсказка, непустое — результаты по полке.
-        <div className="assistant-search">
-          <input
-            className="field field-compact"
-            type="search"
-            placeholder="Поиск сессий"
-            aria-label="Поиск сессий"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {query.trim() === '' ? (
-            <p className="empty-note">Найдите сессию по названию или содержимому</p>
-          ) : rows === null ? (
-            <div className="loading-stripe" aria-hidden="true" />
-          ) : rows.length === 0 ? (
-            <p className="empty-note">Ничего не найдено</p>
-          ) : (
-            <ul className="assistant-search-results">
-              {rows.map((row) => (
-                <li key={row.id} className="assistant-search-row">
-                  <span className="assistant-search-title">{row.title}</span>
-                  <span className="assistant-search-board">{row.boardName ?? 'Без доски'}</span>
-                  <span className="assistant-search-snippet">{row.snippet}</span>
-                  <button className="quiet-button" type="button" onClick={() => goToResult(row)}>
-                    Перейти
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : dialogs === null ? (
+      {!dialogOpen && (dialogs === null ? (
         <div className="loading-stripe" aria-hidden="true" />
       ) : dialogs.length === 0 ? (
         <p className="empty-note">{tab === 'active' ? 'Диалогов пока нет' : 'Архив пуст'}</p>
@@ -314,6 +300,10 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
                 onClick={() => void selectDialog(dialog.id)}
               >
                 {dialog.title}
+                {dialog.unread === true && <span className="assistant-unread-dot" role="img" aria-label="Новое сообщение" />}
+                {dialog.lastMessageAt != null && hasReplies(dialog) && (
+                  <span className="assistant-last-message-at">{formatLastMessageAt(dialog.lastMessageAt)}</span>
+                )}
               </button>
             </li>
           ))}
@@ -342,6 +332,11 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
                 </li>
               ) : (
                 <li key={entry.id} className={`assistant-entry assistant-${entry.kind}`}>
+                  {(entry.kind === 'user' || entry.kind === 'assistant') && (
+                    <span className={`assistant-entry-author assistant-author-${entry.kind}`}>
+                      {entry.kind === 'user' ? 'Вы' : 'Brello AI'}
+                    </span>
+                  )}
                   {entry.kind === 'tool' && entry.toolName !== null && (
                     <span className="assistant-tool-name">{entry.toolName}</span>
                   )}
@@ -381,12 +376,20 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
                 void send()
               }}
             >
-              <input
-                className="field field-compact"
+              <textarea
+                ref={messageFieldRef}
+                className="field field-compact assistant-message-field"
+                rows={1}
                 placeholder="Сообщение"
                 aria-label="Сообщение Брелло"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    void send()
+                  }
+                }}
               />
               <button className="quiet-button" type="submit" disabled={sending || text.trim() === '' || isPending(detail.turn)}>
                 Отправить

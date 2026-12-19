@@ -4,6 +4,7 @@ import com.brello.domain.Board
 import com.brello.domain.BoardSummary
 import com.brello.domain.Card
 import com.brello.domain.Column
+import com.brello.domain.DialogStatus
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -27,6 +28,7 @@ data class ToolResult(
 @Component
 class AssistantTools(
     private val boards: BoardService,
+    private val dialogs: AssistantStore,
     private val json: ObjectMapper,
 ) {
     private val handlers: Map<String, (JsonNode, UUID) -> ToolResult> =
@@ -46,6 +48,7 @@ class AssistantTools(
             "create_label" to this::createLabel,
             "attach_label" to this::attachLabel,
             "detach_label" to this::detachLabel,
+            "search_dialogs" to this::searchDialogs,
             "list_users" to this::listUsers,
             "delete_board" to this::deleteBoard,
             "delete_column" to this::deleteColumn,
@@ -194,6 +197,31 @@ class AssistantTools(
                 .put("color", it.color.value)
         }
         return success(node, "список меток получен")
+    }
+
+    /** Поиск по своим диалогам обеих полок: заголовок и записи человека, помощника и инструментов. */
+    private fun searchDialogs(
+        args: JsonNode,
+        userId: UUID,
+    ): ToolResult {
+        val query = optionalText(args, "query")?.trim() ?: ""
+        val node = json.createObjectNode()
+        val array = node.putArray("dialogs")
+        if (query.isNotEmpty()) {
+            listOf(DialogStatus.ACTIVE, DialogStatus.ARCHIVED).forEach { status ->
+                dialogs.searchDialogs(userId, status, query).forEach { row ->
+                    array
+                        .addObject()
+                        .put("id", row.dialogId.toString())
+                        .put("title", row.title)
+                        .put("status", row.status)
+                        .put("boardId", row.boardId?.toString())
+                        .put("boardName", row.boardName)
+                        .put("snippet", row.snippet)
+                }
+            }
+        }
+        return success(node, "поиск диалогов выполнен")
     }
 
     private fun listUsers(
@@ -455,7 +483,7 @@ class AssistantTools(
         val SPECS: List<ToolSpec> =
             listOf(
                 spec("list_boards", "Список досок человека (id и название)."),
-                spec("read_board", "Прочитать доску: колонки с их id.", "boardId" to "string"),
+                spec("read_board", "Прочитать доску: колонки с их id, без карточек.", "boardId" to "string"),
                 spec(
                     "search_cards",
                     "Найти карточки по подстроке в названии или описании на доступных досках; переносить карточку можно только по id из этого поиска.",
@@ -501,6 +529,11 @@ class AssistantTools(
                 ),
                 spec("attach_label", "Повесить метку на карточку.", "cardId" to "string", "labelId" to "string"),
                 spec("detach_label", "Снять метку с карточки.", "cardId" to "string", "labelId" to "string"),
+                spec(
+                    "search_dialogs",
+                    "Найти свои диалоги по слову в заголовке или записях; обе полки, active и archived.",
+                    "query" to "string",
+                ),
                 spec("list_users", "Список людей (id и имя) для исполнителя карточки."),
                 spec("delete_board", "Удалить доску (после подтверждения человека).", "boardId" to "string"),
                 spec("delete_column", "Удалить колонку (после подтверждения человека).", "columnId" to "string"),

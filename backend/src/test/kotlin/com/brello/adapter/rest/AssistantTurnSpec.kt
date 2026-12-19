@@ -170,6 +170,45 @@ class AssistantTurnSpec : BrelloHttpSpec() {
 
     private fun columnIds(boardId: String): List<String> = columns(boardId).map { it["id"].asText() }
 
+    /** Создаёт карточку через REST и возвращает её id. */
+    private fun createCardRest(
+        columnId: String,
+        title: String,
+        description: String = "",
+    ): String {
+        val response = post("/api/columns/$columnId/cards", """{"title":"$title","description":"$description"}""", alfa)
+        response.status shouldBe 201
+        return json.readTree(response.body)["id"].asText()
+    }
+
+    /** Заводит метку через REST и возвращает её id; метки общие, существующая переиспользуется. */
+    private fun createLabelRest(
+        name: String,
+        color: String,
+    ): String {
+        val existing =
+            json
+                .readTree(get("/api/labels", alfa).body)
+                .firstOrNull { it["name"].asText() == name }
+        if (existing != null) return existing["id"].asText()
+        val response = post("/api/labels", """{"name":"$name","color":"$color"}""", alfa)
+        response.status shouldBe 201
+        return json.readTree(response.body)["id"].asText()
+    }
+
+    private fun attachLabelRest(
+        cardId: String,
+        labelId: String,
+    ) {
+        post("/api/cards/$cardId/labels", """{"labelId":"$labelId"}""", alfa).status shouldBe 204
+    }
+
+    /** Карточки колонки с данным названием на доске. */
+    private fun cardsInColumn(
+        boardId: String,
+        columnName: String,
+    ): List<JsonNode> = columns(boardId).first { it["name"].asText() == columnName }.path("cards").toList()
+
     init {
         "a turn creates a board, renames the default columns and adds a fourth one" {
             val dialogId = createDialog()
@@ -617,6 +656,492 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             underscoreHits shouldNotContain without
         }
 
+        // ----- read_board с карточками и метками (017-assistant-chat) -----
+
+        "search_cards returns each card with title, description and labels" {
+            val boardId = createBoard("Прочтение-карточек")
+            val makeColumn = columns(boardId).first { it["name"].asText() == "Сделать" }
+            val cardId = createCardRest(makeColumn["id"].asText(), "Прочитаемая карточка", "чтобы переехала")
+            val labelId = createLabelRest("срочно", "amber")
+            attachLabelRest(cardId, labelId)
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "что на карточке «прочитаемая»")
+            pollUntilIdle(dialogId)
+
+            val readResult =
+                json.readTree(
+                    stub.requests
+                        .last()
+                        .toolContents
+                        .joinToString("\n"),
+                )
+            val card = readResult.path("cards").first { it["cardId"].asText() == cardId }
+            card["title"].asText() shouldBe "Прочитаемая карточка"
+            card["description"].asText() shouldBe "чтобы переехала"
+            val labels = card.path("labels").toList()
+            labels.map { it["name"].asText() } shouldBe listOf("срочно")
+            labels.first()["id"].asText() shouldBe labelId
+            labels.first()["color"].asText() shouldBe "amber"
+        }
+
+        "the move request reads the board and moves the named card into the named column" {
+            val boardId = createBoard("Перенос-по-имени")
+            val makeColumn = columns(boardId).first { it["name"].asText() == "Сделать" }
+            val cardId = createCardRest(makeColumn["id"].asText(), "переносимая-карточка")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "перенеси карточку переносимая-карточка в Готово")
+            pollUntilIdle(dialogId)
+
+            cardsInColumn(boardId, "Готово").map { it["id"].asText() } shouldContain cardId
+            cardsInColumn(boardId, "Сделать").map { it["id"].asText() } shouldNotContain cardId
+        }
+
+        "moving a card that does not exist changes no column and the reply does not claim success" {
+            val boardId = createBoard("Перенос-призрак")
+            val makeColumn = columns(boardId).first { it["name"].asText() == "Сделать" }
+            val cardId = createCardRest(makeColumn["id"].asText(), "Настоящая карточка")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "перенеси карточку «Призрачная карточка» в колонку «Готово»")
+            val polls = pollUntilIdle(dialogId)
+
+            cardsInColumn(boardId, "Сделать").map { it["id"].asText() } shouldContain cardId
+            cardsInColumn(boardId, "Готово") shouldBe emptyList()
+            entries(polls.last()).map { it["body"].asText() } shouldNotContain "Перенёс"
+        }
+
+        "the system prompt forbids claiming success and names the four label colors" {
+            val boardId = createBoard("Промпт-метки")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "какие метки бывают промпт-метки")
+            pollUntilIdle(dialogId)
+
+            val request = stub.requests.last()
+            request.contents shouldContain "успешн"
+            request.contents shouldContain "cyan"
+            request.contents shouldContain "magenta"
+            request.contents shouldContain "green"
+            request.contents shouldContain "amber"
+            request.contents shouldContain "метк"
+        }
+
+        "a label attached through the REST request is visible in the card search result" {
+            val boardId = createBoard("Метки-видны")
+            val makeColumn = columns(boardId).first { it["name"].asText() == "Сделать" }
+            val cardId = createCardRest(makeColumn["id"].asText(), "Карточка с меткой")
+            val labelId = createLabelRest("блокер", "magenta")
+            attachLabelRest(cardId, labelId)
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "что на карточке «меткой»")
+            pollUntilIdle(dialogId)
+
+            val readResult =
+                json.readTree(
+                    stub.requests
+                        .last()
+                        .toolContents
+                        .joinToString("\n"),
+                )
+            val card = readResult.path("cards").first { it["cardId"].asText() == cardId }
+            val labels = card.path("labels").toList()
+            labels.map { it["id"].asText() } shouldBe listOf(labelId)
+            labels.first()["name"].asText() shouldBe "блокер"
+            labels.first()["color"].asText() shouldBe "magenta"
+        }
+
+        // ----- Инструмент search_dialogs (017-assistant-chat, FR-007) -----
+
+        /** Сообщение от имени cookie и ожидание конца хода. */
+        fun sendAs(
+            cookie: String,
+            dialogId: String,
+            text: String,
+        ): JsonNode {
+            val response = post("/api/assistant/dialogs/$dialogId/messages", """{"text":"$text"}""", cookie)
+            response.status shouldBe 200
+            return json.readTree(response.body)
+        }
+
+        fun pollUntilIdleAs(
+            cookie: String,
+            dialogId: String,
+            capSeconds: Long = 20,
+        ): List<Poll> {
+            val polls = mutableListOf<Poll>()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(capSeconds)
+            while (true) {
+                val response = get("/api/assistant/dialogs/$dialogId", cookie)
+                response.status shouldBe 200
+                val poll = Poll(response.body, json.readTree(response.body))
+                polls += poll
+                val turn = poll.node["turn"].asText()
+                if (turn == "idle") return polls
+                if (System.nanoTime() > deadline) {
+                    throw AssertionError("Dialog $dialogId is still '$turn' after $capSeconds s")
+                }
+                Thread.sleep(100)
+            }
+        }
+
+        /**
+         * Просит Брелло найти диалоги по запросу и возвращает id диалога поиска
+         * и строки результата search_dialogs. Ошибка инструмента — падение здесь.
+         */
+        fun searchDialogs(
+            query: String,
+            cookie: String = alfa,
+        ): Pair<String, List<JsonNode>> {
+            val searchDialogId = createDialog()
+            sendAs(cookie, searchDialogId, "найди диалог по слову «$query»")
+            pollUntilIdleAs(cookie, searchDialogId)
+
+            val toolResult =
+                json.readTree(
+                    stub.requests
+                        .last()
+                        .toolContents
+                        .joinToString("\n"),
+                )
+            toolResult.has("error") shouldBe false
+            return searchDialogId to toolResult.path("dialogs").toList()
+        }
+
+        "search_dialogs finds a dialog by a word in its title" {
+            val dialogId = createDialog()
+            send(dialogId, "титульное-слово-серебро и немного текста")
+            pollUntilIdle(dialogId)
+
+            val (searchId, rows) = searchDialogs("титульное-слово-серебро")
+            val row = rows.firstOrNull { it["id"].asText() == dialogId }
+            row shouldNotBe null
+            row!!["title"].asText() shouldContain "титульное-слово-серебро"
+            row["status"].asText() shouldBe "active"
+            // сам диалог поиска тоже называет это слово в своём заголовке
+            rows.map { it["id"].asText() } shouldContain searchId
+        }
+
+        "search_dialogs finds a dialog by a word in a user record" {
+            val dialogId = createDialog()
+            send(dialogId, "первое обычное сообщение")
+            pollUntilIdle(dialogId)
+            send(dialogId, "пользовательское-слово-медь " + "наполнитель ".repeat(15))
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("пользовательское-слово-медь")
+            rows.map { it["id"].asText() } shouldContain dialogId
+        }
+
+        "search_dialogs finds a dialog by a word in an assistant record" {
+            val dialogId = createDialog()
+            send(dialogId, "покажи список досок ответ-помощника-поиск")
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("Принято")
+            rows.map { it["id"].asText() } shouldContain dialogId
+        }
+
+        "search_dialogs finds a dialog by a word in a tool record" {
+            createBoard("инструмент-слово-камень")
+            val dialogId = createDialog()
+            send(dialogId, "покажи список досок")
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("инструмент-слово-камень")
+            rows.map { it["id"].asText() } shouldContain dialogId
+        }
+
+        "search_dialogs finds dialogs on both shelves and names the shelf" {
+            val activeId = createDialog()
+            send(activeId, "полка-слово-рабочая живой диалог")
+            pollUntilIdle(activeId)
+
+            val archivedId = createDialog()
+            send(archivedId, "полка-слово-архивная спрятанный диалог")
+            pollUntilIdle(archivedId)
+            post("/api/assistant/dialogs/$archivedId/archive", "{}", alfa).status shouldBe 200
+
+            val (_, activeRows) = searchDialogs("полка-слово-рабочая")
+            activeRows.first { it["id"].asText() == activeId }["status"].asText() shouldBe "active"
+
+            val (_, archivedRows) = searchDialogs("полка-слово-архивная")
+            archivedRows.first { it["id"].asText() == archivedId }["status"].asText() shouldBe "archived"
+        }
+
+        "search_dialogs names the bound board of a found dialog" {
+            val boardId = createBoard("Поиск-доска-именная")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+            send(dialogId, "доска-слово-привязка обычный текст")
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("доска-слово-привязка")
+            val row = rows.first { it["id"].asText() == dialogId }
+            row["boardId"].asText() shouldBe boardId
+            row["boardName"].asText() shouldBe "Поиск-доска-именная"
+        }
+
+        "search_dialogs returns a dialog matching title and content once" {
+            val dialogId = createDialog()
+            send(dialogId, "двойное-слово-олово в заголовке")
+            pollUntilIdle(dialogId)
+            send(dialogId, "а здесь двойное-слово-олово в переписке")
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("двойное-слово-олово")
+            rows.map { it["id"].asText() }.count { it == dialogId } shouldBe 1
+        }
+
+        "search_dialogs does not match the compaction marker alone" {
+            val markerId = createDialog()
+            for (n in 1..6) {
+                send(markerId, "заполни окно маркер-сжатие $n")
+                pollUntilIdle(markerId)
+            }
+
+            val (searchId, rows) = searchDialogs("ранняя часть сжата")
+            val ids = rows.map { it["id"].asText() }
+            ids shouldNotContain markerId
+            // совпадение допустимо только с самим диалогом поиска, где слово в заголовке
+            ids shouldContain searchId
+            rows.forEach { it["id"].asText() shouldBe searchId }
+        }
+
+        "search_dialogs does not return a dialog of another user" {
+            val foreignCreation = post("/api/assistant/dialogs", "{}", beta)
+            foreignCreation.status shouldBe 201
+            val foreignId = json.readTree(foreignCreation.body)["id"].asText()
+            sendAs(beta, foreignId, "чужое-слово-ртуть секретная переписка")
+            pollUntilIdleAs(beta, foreignId)
+
+            val (_, rows) = searchDialogs("чужое-слово-ртуть")
+            rows.map { it["id"].asText() } shouldNotContain foreignId
+        }
+
+        "search_dialogs does not return a dialog of a board without access" {
+            val foreignBoardId = createBoard("Поиск-закрытая-доска", beta)
+            val dialogId = createDialogWithBoard(foreignBoardId, beta)["id"].asText()
+            sendAs(beta, dialogId, "закрытое-слово-свинец на чужой доске")
+            pollUntilIdleAs(beta, dialogId)
+
+            val (_, rows) = searchDialogs("закрытое-слово-свинец")
+            rows.map { it["id"].asText() } shouldNotContain dialogId
+        }
+
+        "search_dialogs answers an empty query with an empty array" {
+            val (searchId, rows) = searchDialogs("   ")
+
+            rows shouldBe emptyList()
+            // инструмент не должен падать на пустом запросе
+            val toolResult =
+                json.readTree(
+                    stub.requests
+                        .last()
+                        .toolContents
+                        .joinToString("\n"),
+                )
+            toolResult.has("error") shouldBe false
+            toolResult.has("dialogs") shouldBe true
+        }
+
+        "search_dialogs returns a snippet of at most 80 characters" {
+            val dialogId = createDialog()
+            send(dialogId, "первое обычное сообщение")
+            pollUntilIdle(dialogId)
+            send(dialogId, "сниппет-слово-бронза " + "очень-длинный-наполнитель ".repeat(12))
+            pollUntilIdle(dialogId)
+
+            val (_, rows) = searchDialogs("сниппет-слово-бронза")
+            val row = rows.first { it["id"].asText() == dialogId }
+            row["snippet"].asText() shouldContain "сниппет-слово-бронза"
+            (row["snippet"].asText().length <= 80) shouldBe true
+        }
+
+        // ----- Привязка открытой сессии к доске (017-assistant-chat, FR-008..FR-010) -----
+
+        /** POST /api/assistant/dialogs/{id}/board с телом {"boardId": ...}. */
+        fun bindBoard(
+            dialogId: String,
+            boardId: String,
+            cookie: String = alfa,
+        ) = post("/api/assistant/dialogs/$dialogId/board", """{"boardId":"$boardId"}""", cookie)
+
+        "binding an unbound dialog to an accessible board writes that board" {
+            val boardId = createBoard("Привязка-открытая")
+            val dialogId = createDialog()
+            dialogBoardId(dialogId) shouldBe null
+
+            val response = bindBoard(dialogId, boardId)
+
+            response.status shouldBe 200
+            json.readTree(response.body)["boardId"].asText() shouldBe boardId
+            dialogBoardId(dialogId) shouldBe boardId
+        }
+
+        "binding to a board without access answers 404 Доска не найдена and does not change the binding" {
+            val foreignBoardId = createBoard("Привязка-запретная", beta)
+            val dialogId = createDialog()
+
+            val response = bindBoard(dialogId, foreignBoardId)
+
+            response.status shouldBe 404
+            response.body shouldContain "Доска не найдена"
+            dialogBoardId(dialogId) shouldBe null
+        }
+
+        "binding a dialog already on this board answers 200 without a duplicate write" {
+            val boardId = createBoard("Привязка-повторная")
+            val dialogId = createDialog()
+            bindBoard(dialogId, boardId).status shouldBe 200
+            val stubCallsBefore = stub.requests.size
+
+            val response = bindBoard(dialogId, boardId)
+
+            response.status shouldBe 200
+            json.readTree(response.body)["boardId"].asText() shouldBe boardId
+            dialogBoardId(dialogId) shouldBe boardId
+            // повторная привязка не гоняет ход модели — привязка уже эта
+            stub.requests.size shouldBe stubCallsBefore
+        }
+
+        "binding a dialog already on another board answers 400 and keeps the old binding" {
+            val ownBoardId = createBoard("Привязка-прежняя")
+            val otherBoardId = createBoard("Привязка-новая-попытка")
+            val dialogId = createDialog()
+            bindBoard(dialogId, ownBoardId).status shouldBe 200
+
+            val response = bindBoard(dialogId, otherBoardId)
+
+            response.status shouldBe 400
+            dialogBoardId(dialogId) shouldBe ownBoardId
+        }
+
+        "binding someone else's dialog answers 404" {
+            val foreignDialog = post("/api/assistant/dialogs", "{}", beta)
+            foreignDialog.status shouldBe 201
+            val foreignId = json.readTree(foreignDialog.body)["id"].asText()
+            val boardId = createBoard("Привязка-чужой-диалог")
+
+            // alfa пытается привязать чужой диалог к своей же доске
+            val response = bindBoard(foreignId, boardId)
+
+            response.status shouldBe 404
+        }
+
+        // ----- Время и непрочитанное (017-assistant-chat, FR-012, FR-013, T018) -----
+
+        /** Строка списка диалогов для данного id. Список прочтение не отмечает. */
+        fun listRow(dialogId: String): JsonNode {
+            val response = get("/api/assistant/dialogs?archived=false", alfa)
+            response.status shouldBe 200
+            return json.readTree(response.body).first { it["id"].asText() == dialogId }
+        }
+
+        /** Ждёт, пока в списке у диалога появится unread true; список read mark не пишет. */
+        fun pollListUntilUnread(
+            dialogId: String,
+            capSeconds: Long = 20,
+        ): JsonNode {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(capSeconds)
+            while (true) {
+                val row = listRow(dialogId)
+                if (!row.path("unread").isMissingNode && row["unread"].asBoolean()) return row
+                if (System.nanoTime() > deadline) {
+                    throw AssertionError("Dialog $dialogId never became unread in the list after $capSeconds s")
+                }
+                Thread.sleep(100)
+            }
+        }
+
+        "a fresh dialog has lastMessageAt null and unread false in the list" {
+            val dialogId = createDialog()
+
+            val row = listRow(dialogId)
+
+            row.has("lastMessageAt") shouldBe true
+            row.has("unread") shouldBe true
+            row["lastMessageAt"].isNull shouldBe true
+            row["unread"].asBoolean() shouldBe false
+        }
+
+        "a user message sets lastMessageAt and leaves unread false while the reply has not arrived" {
+            val dialogId = createDialog()
+
+            val sent = send(dialogId, "первое сообщение непрочитанное")
+
+            sent.has("lastMessageAt") shouldBe true
+            sent.has("unread") shouldBe true
+            sent["lastMessageAt"].isNull shouldBe false
+            sent["unread"].asBoolean() shouldBe false
+        }
+
+        "an assistant reply to a dialog that was never opened shows unread true in the list" {
+            val dialogId = createDialog()
+            send(dialogId, "ждём ответ непрочитанное")
+
+            val row = pollListUntilUnread(dialogId)
+
+            row["lastMessageAt"].isNull shouldBe false
+        }
+
+        "the list GET does not set the read mark" {
+            val dialogId = createDialog()
+            send(dialogId, "список-не-читает")
+            pollListUntilUnread(dialogId)
+
+            listRow(dialogId)["unread"].asBoolean() shouldBe true
+            listRow(dialogId)["unread"].asBoolean() shouldBe true
+        }
+
+        "the single-dialog GET sets the read mark and answers unread false" {
+            val dialogId = createDialog()
+            send(dialogId, "открытие-снимает-точку")
+            pollListUntilUnread(dialogId)
+
+            val response = get("/api/assistant/dialogs/$dialogId", alfa)
+            response.status shouldBe 200
+            val body = json.readTree(response.body)
+            body.has("lastMessageAt") shouldBe true
+            body.has("unread") shouldBe true
+            body["unread"].asBoolean() shouldBe false
+
+            listRow(dialogId)["unread"].asBoolean() shouldBe false
+            listRow(dialogId)["lastMessageAt"].isNull shouldBe false
+        }
+
+        "a turn with a tool step leaves unread false after opening and lastMessageAt on the user or assistant record" {
+            val dialogId = createDialog()
+            send(dialogId, "покажи список досок")
+            val polls = pollUntilIdle(dialogId)
+
+            entries(polls.last()).map { it["kind"].asText() } shouldContain "tool"
+            val body = polls.last().node
+            body.has("lastMessageAt") shouldBe true
+            body.has("unread") shouldBe true
+            body["lastMessageAt"].isNull shouldBe false
+            body["unread"].asBoolean() shouldBe false
+            listRow(dialogId)["unread"].asBoolean() shouldBe false
+        }
+
+        "a compaction marker moves neither lastMessageAt nor unread" {
+            val dialogId = createDialog()
+            var polls: List<Poll> = emptyList()
+            for (n in 1..6) {
+                send(dialogId, "заполни окно время-маркер $n")
+                polls = pollUntilIdle(dialogId)
+            }
+
+            entries(polls.last()).filter { it["kind"].asText() == "marker" }.isNotEmpty() shouldBe true
+            val body = polls.last().node
+            body.has("lastMessageAt") shouldBe true
+            body.has("unread") shouldBe true
+            body["lastMessageAt"].isNull shouldBe false
+            body["unread"].asBoolean() shouldBe false
+            listRow(dialogId)["unread"].asBoolean() shouldBe false
+        }
+
         // ----- search_cards (018-search-cards) -----
 
         "search_cards finds the card, moves it by the found ids and keeps foreign and empty queries out" {
@@ -624,14 +1149,9 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             val boardId = createBoard("Поиск-доска")
             val sourceColumnId = columnIds(boardId).first()
             val doneColumnId = columnIds(boardId).last()
-            val cardAnswer =
-                post("/api/columns/$sourceColumnId/cards", """{"title":"Степа приложения","description":"заметка про степа"}""", alfa)
-            cardAnswer.status shouldBe 201
-            val cardId = json.readTree(cardAnswer.body)["id"].asText()
-            val labelAnswer = post("/api/labels", """{"name":"срочно","color":"amber"}""", alfa)
-            labelAnswer.status shouldBe 201
-            val label = json.readTree(labelAnswer.body)
-            post("/api/cards/$cardId/labels", """{"labelId":"${label["id"].asText()}"}""", alfa).status shouldBe 204
+            val cardId = createCardRest(sourceColumnId, "Степа приложения", "заметка про степа")
+            val labelId = createLabelRest("срочно", "amber")
+            attachLabelRest(cardId, labelId)
 
             val foreignBoardId = createBoard("Поиск-чужая", beta)
             val foreignColumnAnswer = get("/api/boards/$foreignBoardId", beta)
@@ -670,7 +1190,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             found["columnName"].asText() shouldBe "Сделать"
             found["assigneeId"].textOrNull() shouldBe null
             val foundLabels = found["labels"].toList()
-            foundLabels.map { it["id"].asText() } shouldBe listOf(label["id"].asText())
+            foundLabels.map { it["id"].asText() } shouldBe listOf(labelId)
             foundLabels.single()["name"].asText() shouldBe "срочно"
             foundLabels.single()["color"].asText() shouldBe "amber"
 
@@ -742,28 +1262,6 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             foreignResult.has("cards") shouldBe true
             foreignResult["cards"].size() shouldBe 0
             foreignResult.toString() shouldNotContain foreignCardId
-
-            // read_board and create_board snapshots carry no cards.
-            val readDialog = createDialog()
-            send(readDialog, "покажи доску поиска $boardId")
-            pollUntilIdle(readDialog)
-
-            val readRequests = stub.requests.filter { it.lastUserText.contains("покажи доску поиска") }
-            val readJson = json.readTree(readRequests.last { it.toolContents.isNotEmpty() }.toolContents.first())
-            readJson.has("columns") shouldBe true
-            readJson.has("cards") shouldBe false
-            readJson.toString() shouldNotContain cardId
-
-            val createdDialog = createDialog()
-            send(createdDialog, "Создай доску поиск-создание")
-            pollUntilIdle(createdDialog)
-
-            val createdRequests = stub.requests.filter { it.lastUserText.contains("Создай доску поиск-создание") }
-            val createdJson = json.readTree(createdRequests.first { it.toolContents.isNotEmpty() }.toolContents.first())
-            createdJson.has("boardId") shouldBe true
-            createdJson.has("columns") shouldBe true
-            createdJson.has("cards") shouldBe false
-            createdJson.toString() shouldNotContain "\"cards\""
         }
     }
 
@@ -941,8 +1439,18 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 userText.contains("пустое окно") && userTurns == 1 -> text("стоп", promptTokens = 14000)
                 userText.contains("Создай доску test-test") -> createBoardScript("test-test", toolResult)
                 userText.contains("Создай доску привязка-новая") -> createBoardScript("привязка-новая", toolResult)
-                userText.contains("Создай доску поиск-создание") -> createBoardScript("поиск-создание", toolResult)
-                userText.contains("перенеси карточку") -> moveCardScript(userText, messages, toolResult)
+                userText.contains("удали колонку") -> deleteColumnScript(userText, toolResult)
+                userText.contains("прочитай доску") -> readBoardScript(messages, toolResult)
+                // 018: подписи без кавычек — поиск search_cards, потом read_board и move_card по найденным id
+                userText.contains("что на карточке") ->
+                    if (toolResult == null) {
+                        val query = Regex("карточке «(.+?)»").find(userText)?.groupValues?.get(1) ?: ""
+                        toolCall("search_cards", mapOf("query" to query))
+                    } else {
+                        text("Вот карточка.")
+                    }
+                userText.contains("перенеси карточку") && userText.contains("в Готово") && !userText.contains("«") ->
+                    searchMoveCardScript(userText, messages, toolResult)
                 userText.contains("пустой запрос") -> emptySearchScript(messages, toolResult)
                 userText.contains("чужая-секрет-карточка") ->
                     if (toolResult ==
@@ -952,16 +1460,11 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                     } else {
                         text("Ничего не нашёл.")
                     }
-                userText.contains("покажи доску поиска") ->
-                    if (toolResult == null) {
-                        toolCall("read_board", mapOf("boardId" to UUID_PATTERN.find(userText)!!.value))
-                    } else {
-                        text("Принято.")
-                    }
-                userText.contains("удали колонку") -> deleteColumnScript(userText, toolResult)
+                userText.contains("перенеси карточку") -> moveCardScript(userText, messages, toolResult)
                 userText.contains("добавь колонку") -> addColumnScript(messages, toolResult)
                 userText.contains("список досок") ->
                     if (toolResult == null) toolCall("list_boards", emptyMap()) else text("Принято.")
+                userText.contains("найди диалог") -> searchDialogsScript(userText, toolResult)
                 else -> text("Принято.")
             }
         }
@@ -1008,31 +1511,70 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             return text("Готово.")
         }
 
-        /** read_board for the board id named in the text, then delete_column on its first column. */
-        private fun deleteColumnScript(
-            userText: String,
+        /**
+         * "прочитай доску ..." in a bound dialog: read_board with the board id taken from
+         * the "Текущая доска диалога: id ..." line of the system prompt, then stop.
+         */
+        private fun readBoardScript(
+            messages: List<JsonNode>,
             toolResult: JsonNode?,
         ): String {
             if (toolResult == null) {
-                val boardId = UUID_PATTERN.find(userText)?.value ?: return text("Принято.")
+                val boardId =
+                    messages
+                        .firstOrNull { it["role"].asText() == "system" }
+                        ?.path("content")
+                        ?.asText("")
+                        ?.let { Regex("Текущая доска диалога: id ([0-9a-f-]{36})").find(it)?.groupValues?.get(1) }
+                        ?: return text("Нет текущей доски.")
                 return toolCall("read_board", mapOf("boardId" to boardId))
             }
-            val firstColumn = toolResult.path("columns").firstOrNull() ?: return text("Принято.")
-            return toolCall("delete_column", mapOf("columnId" to firstColumn["id"].asText()))
+            return text("Прочитал доску.")
         }
 
         /**
-         * search_cards for the card named by its caption, then read_board of the same
-         * board (boardId from the search result), then move_card by the cardId from the
-         * search result and the columnId of "Готово" from read_board. An empty search
-         * result stops the turn with no move_card.
+         * "перенеси карточку «X» в колонку «Y»" in a bound dialog: read_board first, then
+         * move_card with the ids found in its cards, then stop. A card missing from
+         * read_board is answered as not found without any move.
          */
         private fun moveCardScript(
             userText: String,
             messages: List<JsonNode>,
             toolResult: JsonNode?,
         ): String {
-            val query = if (userText.contains("нет-такой")) "нет-такой-карточки" else "степа приложения"
+            if (toolResult == null) {
+                val boardId =
+                    messages
+                        .firstOrNull { it["role"].asText() == "system" }
+                        ?.path("content")
+                        ?.asText("")
+                        ?.let { Regex("Текущая доска диалога: id ([0-9a-f-]{36})").find(it)?.groupValues?.get(1) }
+                        ?: return text("Нет текущей доски.")
+                return toolCall("read_board", mapOf("boardId" to boardId))
+            }
+            if (!toolResult.has("columns")) return text("Перенёс карточку.")
+            val title = Regex("перенеси карточку «(.+?)»").find(userText)?.groupValues?.get(1) ?: return text("Принято.")
+            val columnName = Regex("в колонку «(.+?)»").find(userText)?.groupValues?.get(1) ?: return text("Принято.")
+            val card =
+                toolResult.path("columns").flatMap { it.path("cards").toList() }.firstOrNull { it["title"].asText() == title }
+            if (card == null) return text("Карточку «$title» не нашёл, перенос не сделан.")
+            val column = toolResult.path("columns").firstOrNull { it["name"].asText() == columnName }
+            if (column == null) return text("Колонку «$columnName» не нашёл.")
+            return toolCall("move_card", mapOf("cardId" to card["id"].asText(), "columnId" to column["id"].asText(), "index" to 0))
+        }
+
+        /**
+         * 018: search_cards for the card named by its caption, then read_board of the
+         * same board (boardId from the search result), then move_card by the cardId from
+         * the search result and the columnId of "Готово" from read_board. An empty
+         * search result stops the turn with no move_card.
+         */
+        private fun searchMoveCardScript(
+            userText: String,
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            val query = Regex("перенеси карточку (.+?) в Готово").find(userText)?.groupValues?.get(1) ?: return text("Принято.")
             if (toolResult == null) return toolCall("search_cards", mapOf("query" to query))
             if (toolResult.has("cards")) {
                 val card = toolResult.path("cards").firstOrNull() ?: return text("Карточку не нашёл — перенос не сделан.")
@@ -1062,7 +1604,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             return text("Карточка перенесена.")
         }
 
-        /** search_cards with "" then "   ", then stops: both must answer an empty array, not a tool error. */
+        /** 018: search_cards with "" then "   ", then stops: both must answer an empty array, not a tool error. */
         private fun emptySearchScript(
             messages: List<JsonNode>,
             toolResult: JsonNode?,
@@ -1074,6 +1616,34 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 doneTools == 1 -> toolCall("search_cards", mapOf("query" to "   "))
                 else -> text("Ничего не нашёл.")
             }
+        }
+
+        /**
+         * "найди диалог по слову «X»": call search_dialogs with the quoted query,
+         * then stop and name how many dialogs came back.
+         */
+        private fun searchDialogsScript(
+            userText: String,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val query = Regex("по слову «(.*)»").find(userText)?.groupValues?.get(1) ?: ""
+                return toolCall("search_dialogs", mapOf("query" to query))
+            }
+            return text("Нашёл диалогов: ${toolResult.path("dialogs").size()}.")
+        }
+
+        /** read_board for the board id named in the text, then delete_column on its first column. */
+        private fun deleteColumnScript(
+            userText: String,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val boardId = UUID_PATTERN.find(userText)?.value ?: return text("Принято.")
+                return toolCall("read_board", mapOf("boardId" to boardId))
+            }
+            val firstColumn = toolResult.path("columns").firstOrNull() ?: return text("Принято.")
+            return toolCall("delete_column", mapOf("columnId" to firstColumn["id"].asText()))
         }
 
         private fun usage(promptTokens: Int) =

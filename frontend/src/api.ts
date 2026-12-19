@@ -30,7 +30,7 @@ export type BoardAccess = { authorId: string; invitees: SystemUser[] }
 // Помощник (specs/012-brello-assistant/contracts/assistant.md). Поля summary в контракте нет.
 export type AssistantEntry = {
   id: string
-  kind: 'user' | 'tool' | 'marker'
+  kind: 'user' | 'assistant' | 'tool' | 'marker'
   body: string
   toolName: string | null
 }
@@ -48,16 +48,10 @@ export type AssistantDialog = {
   turn: AssistantTurn
   position: number | null
   entries: AssistantEntry[]
-}
-
-// Строка поиска сессий (US2, specs/015-assistant-board-sessions): GET /api/assistant/dialogs?archived=&q=
-export type AssistantSearchRow = {
-  id: string
-  title: string
-  status: 'active' | 'archived'
-  boardId: string | null
-  boardName: string | null
-  snippet: string
+  // Время последней реплики человека или Брелло и признак непрочитанного ответа (017-assistant-chat).
+  // Необязательны на клиенте: старшие ответы сервера и тестовые фабрики их не кладут.
+  lastMessageAt?: string | null
+  unread?: boolean
 }
 
 export type Me = { id: string; login: string; displayName: string }

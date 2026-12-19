@@ -8,6 +8,7 @@ import com.brello.domain.EntryKind
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.annotation.PreDestroy
 import org.springframework.stereotype.Service
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -20,6 +21,10 @@ data class DialogView(
     val turn: TurnView,
     val openBoardId: UUID?,
     val contextTokens: Int,
+    /** Время последней реплики человека или Брелло; null, если таких реплик нет. */
+    val lastMessageAt: Instant?,
+    /** Есть ответ Брелло новее последнего открытия диалога. */
+    val unread: Boolean,
 )
 
 /**
@@ -88,10 +93,18 @@ class AssistantService(
         return store.searchDialogs(caller.id, if (archived) DialogStatus.ARCHIVED else DialogStatus.ACTIVE, text)
     }
 
+    /**
+     * Чтение одного диалога: перед ответом отмечает диалог прочитанным,
+     * поэтому непрочитанным в этом ответе он уже не бывает.
+     */
     fun getDialog(
         caller: Caller,
         dialogId: UUID,
-    ): DialogView = view(own(caller, dialogId), takeOpenBoard = true)
+    ): DialogView {
+        own(caller, dialogId)
+        store.markRead(dialogId)
+        return view(store.findDialog(dialogId) ?: throw NotFoundException("Диалог не найден"), takeOpenBoard = true)
+    }
 
     fun archive(
         caller: Caller,
@@ -133,6 +146,25 @@ class AssistantService(
         return view(own(caller, dialogId), turn = admission)
     }
 
+    /**
+     * Привязка открытой сессии к доске: свободный диалог получает доску с допуском человека,
+     * уже привязанный доску не меняет; без допуска доска выглядит несуществующей.
+     */
+    fun bindBoard(
+        caller: Caller,
+        dialogId: UUID,
+        boardId: UUID,
+    ): DialogView {
+        val dialog = own(caller, dialogId)
+        if (!boards.hasAccess(boardId, caller.id)) throw NotFoundException("Доска не найдена")
+        when (dialog.boardId) {
+            boardId -> return view(dialog)
+            null -> store.setBoard(dialogId, boardId)
+            else -> throw ValidationException("Диалог уже привязан к другой доске")
+        }
+        return view(own(caller, dialogId))
+    }
+
     private fun changeStatus(
         caller: Caller,
         dialogId: UUID,
@@ -154,14 +186,21 @@ class AssistantService(
         dialog: AssistantDialog,
         turn: TurnView = gate.state(dialog.id),
         takeOpenBoard: Boolean = false,
-    ): DialogView =
-        DialogView(
+    ): DialogView {
+        val entries = store.listEntries(dialog.id)
+        val lastReply = entries.lastOrNull { it.kind == EntryKind.ASSISTANT }
+        val read = dialog.lastReadAt
+        return DialogView(
             dialog = dialog,
-            entries = store.listEntries(dialog.id),
+            entries = entries,
             turn = turn,
             openBoardId = if (takeOpenBoard) openBoards.remove(dialog.id) else openBoards[dialog.id],
             contextTokens = model.loadedContextTokens() ?: settings.contextTokens,
+            lastMessageAt =
+                entries.lastOrNull { it.kind == EntryKind.USER || it.kind == EntryKind.ASSISTANT }?.createdAt,
+            unread = lastReply != null && (read == null || lastReply.createdAt > read),
         )
+    }
 
     private fun isConfirmation(text: String): Boolean = text.trim().equals(CONFIRM_WORD, ignoreCase = true)
 
@@ -421,15 +460,18 @@ class AssistantService(
         val base =
             "Ты — Брелло (по-английски Brello), помощник канбан-доски. Отвечай на языке человека. " +
                 "Доску меняй только инструментами и не выдумывай идентификаторы: бери их из результатов инструментов. " +
+                "Не утверждай, что карточка перенесена, создана или изменена, пока инструмент не вернул успешный результат; " +
+                "если инструмент вернул ошибку — говори о неудаче, а не об успехе. " +
+                "Метки карточки видны в результате search_cards. Цвет новой метки — только cyan, magenta, green или amber. " +
                 "Тебе доступны только доски этого человека. Удаление выполняется только после подтверждения человека: " +
                 "просто вызови инструмент удаления, система сама спросит. " +
                 "Карточки не приходят с чтением и созданием доски: read_board и create_board отдают только колонки. " +
                 "Карточки искать только инструментом search_cards. " +
                 "Идентификатор карточки бери из результата поиска, идентификатор колонки назначения — из read_board, id не выдумывай. " +
                 "При нескольких совпадениях не выбирай сам — уточни у человека, какую карточку имелось в виду. " +
-                "Не говори, что карточка перенесена, создана или изменена, пока соответствующий инструмент не вернул успех; " +
-                "если инструмент вернул ошибку, скажи человеку о неудаче. " +
-                "Метки называй только из результата поиска; допустимые цвета меток — cyan, magenta, green, amber."
+                "Метки называй только из результата поиска. " +
+                "Сессии называй только те, что вернул инструмент search_dialogs: никаких чужих диалогов " +
+                "и диалогов досок без допуска."
         val board =
             dialog.boardId?.let { boardId ->
                 val name = runCatching { boards.readBoard(boardId, NO_FILTER, dialog.userId).name }.getOrNull()

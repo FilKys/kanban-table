@@ -46,6 +46,8 @@ data class AssistantDialog(
     val promptTokens: Int,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** Последнее открытие диалога человеком; null, пока диалог не открывали. */
+    val lastReadAt: Instant? = null,
 )
 
 /** Запись ленты диалога. */
