@@ -44,11 +44,7 @@ class AssistantController(
             when {
                 boardIdNode == null || boardIdNode.isNull -> null
                 !boardIdNode.isTextual -> throw ValidationException("Поле boardId должно быть строкой")
-                else -> try {
-                    UUID.fromString(boardIdNode.asText())
-                } catch (e: IllegalArgumentException) {
-                    throw ValidationException("Поле boardId должно быть uuid")
-                }
+                else -> uuidOf(boardIdNode)
             }
         // Без поля text — пустой диалог; явный null или не-строка — ошибка, как в postMessage.
         val textNode = body?.get("text")
@@ -106,6 +102,13 @@ class AssistantController(
         val text = body["text"]?.takeIf { it.isTextual }?.asText() ?: throw ValidationException("Поле text обязательно")
         return assistant.postMessage(caller(), dialogId, text).toResponse()
     }
+
+    private fun uuidOf(node: JsonNode): UUID =
+        try {
+            UUID.fromString(node.asText())
+        } catch (e: IllegalArgumentException) {
+            throw ValidationException("Поле boardId должно быть uuid")
+        }
 
     private fun caller(): Caller {
         val principal = SecurityContextHolder.getContext().authentication?.principal
