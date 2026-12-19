@@ -164,9 +164,9 @@ function AssistantPanel({ onOpenBoard }: { onOpenBoard: (boardId: string) => voi
   const fill = detail === null || detail.contextTokens <= 0 ? 0 : Math.min(100, (detail.promptTokens / detail.contextTokens) * 100)
 
   return (
-    <aside className="assistant-panel" aria-label="Помощник">
+    <aside className="assistant-panel" aria-label="BRELLO AI">
       <div className="assistant-head">
-        <h2 className="section-title">Помощник</h2>
+        <h2 className="section-title">BRELLO AI</h2>
         <button className="quiet-button" type="button" onClick={() => void createDialog()}>
           Новый диалог
         </button>

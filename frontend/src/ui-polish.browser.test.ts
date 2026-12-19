@@ -640,6 +640,7 @@ describe('одна строка шапки при 650px (вне media query 630p
   })
 
   test('открытая доска при 650x700: та же однострочная шапка', async () => {
+
     sessionOk = true
     mockedGet.mockImplementation(async (path: string) => {
       if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
@@ -657,5 +658,160 @@ describe('одна строка шапки при 650px (вне media query 630p
     const boardScene = await waitFor('.scene.scene-board')
     await waitFor('.columns-row')
     await assertOneRowHeader(boardScene, 'открытая доска при 650px:')
+  })
+})
+
+describe('T004 / User Story 2: открытие панели помощника не сдвигает кнопки шапки', () => {
+  type HeaderSnapshot = Record<'assistant' | 'snow' | 'logout', { top: number; right: number; left: number }>
+
+  async function snapshotHeader(): Promise<HeaderSnapshot> {
+    const assistant = (await waitFor('.assistant-toggle')).getBoundingClientRect()
+    const snow = (await waitFor('.snow-toggle')).getBoundingClientRect()
+    const logout = (await waitFor('.logout-button')).getBoundingClientRect()
+    return {
+      assistant: { top: assistant.top, right: assistant.right, left: assistant.left },
+      snow: { top: snow.top, right: snow.right, left: snow.left },
+      logout: { top: logout.top, right: logout.right, left: logout.left },
+    }
+  }
+
+  function assertUnchanged(before: HeaderSnapshot, after: HeaderSnapshot, prefix: string): void {
+    for (const [name, key] of [
+      ['«BRELLO AI»', 'assistant'],
+      ['«Снег»', 'snow'],
+      ['«Выйти»', 'logout'],
+    ] as const) {
+      for (const edge of ['top', 'right', 'left'] as const) {
+        const delta = after[key][edge] - before[key][edge]
+        expect(
+          Math.abs(delta),
+          `${prefix} кнопка ${name} не должна смещаться по ${edge}: было ${before[key][edge].toFixed(1)}, стало ${after[key][edge].toFixed(1)}, сдвиг ${delta.toFixed(1)}px`,
+        ).toBeLessThanOrEqual(1)
+      }
+    }
+  }
+
+  test('список досок, 900x700: открытие и закрытие панели оставляют три кнопки шапки на месте', async () => {
+    sessionOk = true
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/assistant/dialogs?archived=false') return [] as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+
+    await page.viewport(900, 700)
+    mountApp()
+    await waitFor('.top-bar')
+
+    const before = await snapshotHeader()
+
+    const toggle = await waitFor('.assistant-toggle')
+    toggle.click()
+    await waitFor('.assistant-panel')
+
+    const opened = await snapshotHeader()
+    assertUnchanged(before, opened, 'панель открыта:')
+
+    const openedToggle = await waitFor('.assistant-toggle')
+    openedToggle.click()
+    await waitFor('.assistant-toggle[aria-pressed="false"]')
+    expect(
+      document.querySelector('.assistant-panel'),
+      'повторный клик должен закрыть панель',
+    ).toBeNull()
+
+    const closed = await snapshotHeader()
+    assertUnchanged(before, closed, 'панель закрыта снова:')
+  })
+})
+
+describe('User Story 3 / FR-007..FR-009: пульс «BRELLO AI» при закрытой панели', () => {
+  function mockSession(): void {
+    mockedGet.mockImplementation(async (path: string) => {
+      if (path === '/api/boards') return [summary('b-1', 'Доска')] as never
+      if (path === '/api/assistant/dialogs?archived=false') return [] as never
+      throw new Error(`неожиданный apiGet: ${path}`)
+    })
+  }
+
+  function assertPulsing(toggle: HTMLElement, prefix: string): void {
+    const style = getComputedStyle(toggle)
+    expect(
+      style.animationName,
+      `${prefix} у кнопки «BRELLO AI» должна быть анимация пульса (animationName не none), получено «${style.animationName}»`,
+    ).not.toBe('none')
+    expect(
+      style.animationDuration,
+      `${prefix} анимация пульса должна иметь ненулевую длительность (animationDuration не 0s), получено «${style.animationDuration}»`,
+    ).not.toBe('0s')
+  }
+
+  function assertNotPulsing(toggle: HTMLElement, prefix: string): void {
+    const style = getComputedStyle(toggle)
+    const still =
+      style.animationName === 'none' ||
+      style.animationDuration === '0s' ||
+      style.animationIterationCount === '0'
+    expect(
+      still,
+      `${prefix} пульса быть не должно: animationName=«${style.animationName}», animationDuration=«${style.animationDuration}», iterationCount=«${style.animationIterationCount}»`,
+    ).toBe(true)
+  }
+
+  test('список досок, 900x700: закрытая панель пульсирует, открытая — нет, reduced-motion — нет, размер кнопки не меняется', async () => {
+    sessionOk = true
+    mockSession()
+
+    await page.viewport(900, 700)
+    mountApp()
+    await waitFor('.top-bar')
+
+    // 1. Закрытая панель: пульс есть.
+    const closedToggle = await waitFor('.assistant-toggle')
+    assertPulsing(closedToggle, 'панель закрыта:')
+    const closedRect = closedToggle.getBoundingClientRect()
+
+    // 2. Открываем панель: пульс прекращается (FR-008).
+    closedToggle.click()
+    await waitFor('.assistant-panel')
+    const openedToggle = await waitFor('.assistant-toggle')
+    assertNotPulsing(openedToggle, 'панель открыта:')
+
+    // FR-009: пульс не меняет занимаемое кнопкой место (закрыто-с-пульсом vs открыто).
+    const openedRect = openedToggle.getBoundingClientRect()
+    expect(
+      Math.abs(openedRect.width - closedRect.width),
+      `ширина кнопки «BRELLO AI» не должна меняться от пульса: закрыто ${closedRect.width.toFixed(1)}px, открыто ${openedRect.width.toFixed(1)}px`,
+    ).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(openedRect.height - closedRect.height),
+      `высота кнопки «BRELLO AI» не должна меняться от пульса: закрыто ${closedRect.height.toFixed(1)}px, открыто ${openedRect.height.toFixed(1)}px`,
+    ).toBeLessThanOrEqual(1)
+
+    // 3. Reduced motion: пульса нет даже с закрытой панелью (FR-008).
+    //    Стаб подменяет window.matchMedia ДО монтирования свежего App.
+    const originalMatchMedia = window.matchMedia
+    const reducedQuery = (query: string): MediaQueryList => {
+      const mql = originalMatchMedia.call(window, query)
+      if (query.includes('prefers-reduced-motion')) {
+        Object.defineProperty(mql, 'matches', { value: true, configurable: true })
+      }
+      return mql
+    }
+    window.matchMedia = reducedQuery as typeof window.matchMedia
+    try {
+      // Демонтируем предыдущее монтирование (afterEach сюда не заглядывает до конца теста).
+      root?.unmount()
+      container?.remove()
+      root = null
+      container = null
+
+      mountApp()
+      await waitFor('.top-bar')
+      const reducedToggle = await waitFor('.assistant-toggle')
+      assertNotPulsing(reducedToggle, 'reduced-motion, панель закрыта:')
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
   })
 })

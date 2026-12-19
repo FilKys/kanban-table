@@ -200,6 +200,31 @@ body {
   box-shadow: 0 0 12px rgba(255, 43, 214, 0.4);
 }
 
+/* Пульс «BRELLO AI» при закрытой панели (FR-007): только цвет и свечение,
+   ни одного свойства, влияющего на размер или положение кнопки (FR-009).
+   Открытая панель ([aria-pressed='true']) не анимируется (FR-008). */
+@keyframes assistant-pulse {
+  0%,
+  100% {
+    border-color: rgba(25, 230, 255, 0.8);
+    color: var(--cyan);
+    box-shadow:
+      0 0 14px rgba(25, 230, 255, 0.55),
+      0 0 28px rgba(25, 230, 255, 0.25);
+  }
+  50% {
+    border-color: rgba(255, 43, 214, 0.9);
+    color: var(--magenta);
+    box-shadow:
+      0 0 14px rgba(255, 43, 214, 0.6),
+      0 0 28px rgba(255, 43, 214, 0.3);
+  }
+}
+
+.assistant-toggle:not([aria-pressed='true']):not([data-reduced-motion='true']) {
+  animation: assistant-pulse 1.6s ease-in-out infinite;
+}
+
 /* Сцена после входа: контент сверху, колонки листаются вбок */
 .scene-app {
   display: block;
@@ -1034,6 +1059,12 @@ body {
   padding-right: calc(32px + 360px + 16px);
 }
 
+/* Шапка не едет: панель сужает только контент под .top-bar,
+   правая группа кнопок остаётся у прежнего края сцены (32px) */
+.scene-app.has-assistant .top-bar {
+  margin-right: calc(-1 * (360px + 16px));
+}
+
 .scene-app .assistant-panel {
   position: fixed;
   top: 88px;
@@ -1212,6 +1243,11 @@ body {
   }
 
   .flake {
+    animation: none;
+  }
+
+  /* Пульс «BRELLO AI» тоже движение — гасим его (FR-008). */
+  .assistant-toggle {
     animation: none;
   }
 

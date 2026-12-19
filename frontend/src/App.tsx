@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Login from './Login'
 import BoardList from './BoardList'
 import Board from './Board'
-import Snow from './Snow'
+import Snow, { useReducedMotion } from './Snow'
 import AssistantPanel from './AssistantPanel'
 import { getCsrfToken } from './api'
 import './styles.css'
@@ -16,6 +16,7 @@ function App() {
   const [view, setView] = useState<View>({ kind: 'list' })
   const [snowOn, setSnowOn] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const reducedMotion = useReducedMotion()
 
   function toggleSnow() {
     setSnowOn((prev) => !prev)
@@ -100,9 +101,10 @@ function App() {
             className="assistant-toggle"
             type="button"
             aria-pressed={assistantOpen}
+            data-reduced-motion={reducedMotion ? 'true' : undefined}
             onClick={() => setAssistantOpen((prev) => !prev)}
           >
-            Брелло
+            BRELLO AI
           </button>
           <div className="top-bar-pair">
             <button className="snow-toggle" type="button" aria-pressed={snowOn} onClick={toggleSnow}>

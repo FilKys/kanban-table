@@ -18,7 +18,7 @@
 
 **Purpose**: записать вид до кода
 
-- [ ] T001 Обновить `UI.md`: кнопка и заголовок панели «BRELLO AI»; открытая панель не двигает шапку; закрытая панель — заметный пульс свечения кнопки; размеры снега и «Выйти» без изменений.
+- [x] T001 Обновить `UI.md`: кнопка и заголовок панели «BRELLO AI»; открытая панель не двигает шапку; закрытая панель — заметный пульс свечения кнопки; размеры снега и «Выйти» без изменений.
 
 ---
 
@@ -38,11 +38,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: кнопка `BRELLO AI`, заголовок панели `BRELLO AI`, нет кнопки `Брелло` и заголовка `Помощник`.
+- [x] T002 [US1] Падающий тест в `frontend/src/AssistantPanel.test.tsx`: кнопка `BRELLO AI`, заголовок панели `BRELLO AI`, нет кнопки `Брелло` и заголовка `Помощник`.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] В `frontend/src/App.tsx` текст кнопки `BRELLO AI`. В `frontend/src/AssistantPanel.tsx` заголовок и `aria-label` `BRELLO AI`. Тест T002 зелёный.
+- [x] T003 [US1] В `frontend/src/App.tsx` текст кнопки `BRELLO AI`. В `frontend/src/AssistantPanel.tsx` заголовок и `aria-label` `BRELLO AI`. Тест T002 зелёный.
 
 **Checkpoint**: подписи на месте
 
@@ -56,11 +56,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T004 [US2] Падающий browser-тест в `frontend/src/ui-polish.browser.test.ts`: `top` и `right` у `.assistant-toggle`, `.snow-toggle` и `.logout-button` совпадают до и после открытия панели (список досок).
+- [x] T004 [US2] Падающий browser-тест в `frontend/src/ui-polish.browser.test.ts`: `top` и `right` у `.assistant-toggle`, `.snow-toggle` и `.logout-button` совпадают до и после открытия панели (список досок).
 
 ### Implementation for User Story 2
 
-- [ ] T005 [US2] В `frontend/src/styles.css` extra `padding-right` при `.has-assistant` только у контента под `.top-bar`, не у всей `.scene-app`. Тест T004 зелёный. Mutation check: padding снова на сцене — T004 красный.
+- [x] T005 [US2] В `frontend/src/styles.css` extra `padding-right` при `.has-assistant` только у контента под `.top-bar`, не у всей `.scene-app`. Тест T004 зелёный. Mutation check: padding снова на сцене — T004 красный.
 
 **Checkpoint**: шапка стоит
 
@@ -74,11 +74,11 @@
 
 ### Tests for User Story 3
 
-- [ ] T006 [US3] Падающий тест в `frontend/src/AssistantPanel.test.tsx` или computed-style в `frontend/src/ui-polish.browser.test.ts`: у закрытой кнопки есть анимация; у `aria-pressed='true'` анимации нет.
+- [x] T006 [US3] Падающий тест в `frontend/src/AssistantPanel.test.tsx` или computed-style в `frontend/src/ui-polish.browser.test.ts`: у закрытой кнопки есть анимация; у `aria-pressed='true'` анимации нет.
 
 ### Implementation for User Story 3
 
-- [ ] T007 [US3] В `frontend/src/styles.css` `@keyframes` ~1.6s на `.assistant-toggle` без `aria-pressed='true'`: яркий `box-shadow` циан/маджента, вспышка рамки и текста, без `transform`. Нажатая кнопка и `prefers-reduced-motion` — без анимации. Тест T006 зелёный.
+- [x] T007 [US3] В `frontend/src/styles.css` `@keyframes` ~1.6s на `.assistant-toggle` без `aria-pressed='true'`: яркий `box-shadow` циан/маджента, вспышка рамки и текста, без `transform`. Нажатая кнопка и `prefers-reduced-motion` — без анимации. Тест T006 зелёный.
 
 **Checkpoint**: пульс только у закрытой панели
 
@@ -86,7 +86,7 @@
 
 ## Phase 6: Polish
 
-- [ ] T008 Сверить `UI.md` с экраном и `specs/013-brello-ai-header/quickstart.md`.
+- [x] T008 Сверить `UI.md` с экраном и `specs/013-brello-ai-header/quickstart.md`.
 
 ## Dependencies
 

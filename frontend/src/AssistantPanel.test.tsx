@@ -128,7 +128,7 @@ async function mountApp(): Promise<ReturnType<typeof userEvent.setup>> {
 }
 
 function brelloButton(): HTMLElement {
-  return screen.getByRole('button', { name: 'Брелло' })
+  return screen.getByRole('button', { name: 'BRELLO AI' })
 }
 
 async function openPanel(user: ReturnType<typeof userEvent.setup>): Promise<void> {
@@ -145,7 +145,7 @@ function bodyText(): string {
   return document.body.textContent ?? ''
 }
 
-test('после входа в шапке есть «Брелло», панель закрыта, список досок, снег и «Выйти» на месте', async () => {
+test('после входа в шапке есть «BRELLO AI», панель закрыта, список досок, снег и «Выйти» на месте', async () => {
   active = [dialog()]
   await mountApp()
 
@@ -162,7 +162,7 @@ test('после входа в шапке есть «Брелло», панел�
   expect(assistantCalls()).toEqual([])
 })
 
-test('«Брелло» открывает панель с пустым состоянием, повторный клик скрывает её, список досок остаётся', async () => {
+test('«BRELLO AI» открывает панель с пустым состоянием, повторный клик скрывает её, список досок остаётся', async () => {
   const user = await mountApp()
 
   await openPanel(user)
@@ -297,4 +297,35 @@ test('на доске живой канал сообщил active — над к�
     onAssistant?.(false)
   })
   expect(screen.queryByText('Это делает Брелло')).toBeNull()
+})
+
+test('после входа кнопка помощника подписана ровно «BRELLO AI», кнопки «Брелло» нет', async () => {
+  active = [dialog()]
+  await mountApp()
+
+  expect(screen.getByRole('button', { name: 'BRELLO AI' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Брелло' })).toBeNull()
+})
+
+test('открытая панель: заголовок «BRELLO AI», aria-label «BRELLO AI», слова «Помощник» на странице нет', async () => {
+  const user = await mountApp()
+
+  await openPanel(user)
+
+  expect(await screen.findByRole('heading', { name: 'BRELLO AI' })).toBeTruthy()
+  expect(screen.getByRole('complementary', { name: 'BRELLO AI' })).toBeTruthy()
+  expect(bodyText()).not.toContain('Помощник')
+})
+
+test('на открытой доске шапка показывает ту же кнопку «BRELLO AI»', async () => {
+  active = [dialog()]
+  detail = dialog({ openBoardId: BOARD_ID })
+  const user = await mountApp()
+
+  await openPanel(user)
+  await user.click(await screen.findByText(DIALOG_TITLE))
+
+  expect(await screen.findByRole('button', { name: 'К списку досок' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'BRELLO AI' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Брелло' })).toBeNull()
 })
