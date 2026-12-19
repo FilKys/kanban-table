@@ -609,7 +609,7 @@ test('сервер отклонил открытие диалога: списк�
   const user = await openBoardAndPanel()
   await user.click(await screen.findByText(DIALOG_TITLE))
 
-  const banner = await screen.findByRole('status')
+  const banner = await screen.findByText(/неожиданный запрос GET \/api\/assistant\/dialogs\/d-1/)
   expect(banner.textContent?.trim()).not.toBe('')
   expect(screen.queryByText(OTHER_TITLE)).toBeNull()
   expect(screen.getByRole('button', { name: /Вернуться/ })).toBeTruthy()
@@ -617,5 +617,5 @@ test('сервер отклонил открытие диалога: списк�
   await user.click(screen.getByRole('button', { name: /Вернуться/ }))
 
   expect(await screen.findByText(OTHER_TITLE)).toBeTruthy()
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText(/неожиданный запрос/)).toBeNull()
 })
