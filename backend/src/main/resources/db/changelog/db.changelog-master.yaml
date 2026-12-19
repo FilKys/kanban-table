@@ -15,3 +15,6 @@ databaseChangeLog:
   # Помощник Брелло: диалоги и лента. Новые таблицы, существующие данные не трогаются.
   - include:
       file: db/changelog/006-assistant.yaml
+  # Отметка прочтения диалога: колонка last_read_at в assistant_dialogs.
+  - include:
+      file: db/changelog/007-assistant-read.yaml

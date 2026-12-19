@@ -75,6 +75,9 @@ interface AssistantStore {
         promptTokens: Int,
     )
 
+    /** Отмечает диалог прочитанным: пишет текущее время в last_read_at. */
+    fun markRead(dialogId: UUID)
+
     fun appendEntry(
         dialogId: UUID,
         kind: EntryKind,

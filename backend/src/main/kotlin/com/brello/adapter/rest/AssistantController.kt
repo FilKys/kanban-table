@@ -53,6 +53,20 @@ class AssistantController(
         @PathVariable dialogId: UUID,
     ): AssistantDialogResponse = assistant.getDialog(caller(), dialogId).toResponse()
 
+    @PostMapping("/api/assistant/dialogs/{dialogId}/board")
+    fun bindBoard(
+        @PathVariable dialogId: UUID,
+        @RequestBody body: JsonNode,
+    ): AssistantDialogResponse {
+        val boardId =
+            body["boardId"]
+                ?.takeIf { it.isTextual }
+                ?.asText()
+                ?.let(UUID::fromString)
+                ?: throw ValidationException("Поле boardId обязательно")
+        return assistant.bindBoard(caller(), dialogId, boardId).toResponse()
+    }
+
     @PostMapping("/api/assistant/dialogs/{dialogId}/archive")
     fun archive(
         @PathVariable dialogId: UUID,

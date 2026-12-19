@@ -1,0 +1,12 @@
+databaseChangeLog:
+  # Отметка прочтения диалога. Только новая колонка: users и доски не переписываются.
+  - changeSet:
+      id: 007-add-assistant-dialogs-last-read-at
+      author: brello
+      changes:
+        - addColumn:
+            tableName: assistant_dialogs
+            columns:
+              - column:
+                  name: last_read_at
+                  type: timestamptz
