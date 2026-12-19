@@ -111,6 +111,13 @@
       "status": "planned",
       "spec": "018",
       "slug": "search-cards"
+    },
+    {
+      "title": "Метки по смыслу просьбы",
+      "description": "Метки по смыслу просьбы",
+      "status": "planned",
+      "spec": "019",
+      "slug": "assistant-card-labels"
     }
   ]
 }
