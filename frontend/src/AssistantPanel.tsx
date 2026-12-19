@@ -99,8 +99,8 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
   }, [tab, listVersion, boardId])
 
   // Уход с доски на список досок прячет открытую переписку и возвращает список сессий.
-  // Вход со списка досок на доску при открытой переписке закрывает её; сессия без доски
-  // привязывается к открытой, сессия другой доски остаётся у прежней.
+  // Вход со списка досок на доску при открытой переписке закрывает её, кроме сессии,
+  // уже привязанной к этой доске.
   useEffect(() => {
     const prev = prevBoardRef.current
     prevBoardRef.current = boardId
@@ -110,11 +110,6 @@ function AssistantPanel({ onOpenBoard, boardId }: { onOpenBoard: (boardId: strin
     const opened = detailRef.current
     if (enteringBoard && opened !== null && openIdRef.current !== null) {
       if (opened.boardId === boardId) return // сессия уже на этой доске (например, создала её Брелло)
-      if (opened.boardId === null && boardId !== undefined) {
-        apiSend('POST', `/api/assistant/dialogs/${opened.id}/board`, { boardId })
-          .then(() => setListVersion((version) => version + 1))
-          .catch((failure: unknown) => setError(errorMessage(failure)))
-      }
     }
     openIdRef.current = null
     setOpenId(null)

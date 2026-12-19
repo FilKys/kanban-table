@@ -704,7 +704,7 @@ test('шаг инструмента и маркер «ранняя часть с
   expect(screen.queryByText('Brello AI'), 'маркер сжатия не должен иметь подпись «Brello AI»').toBeNull()
 })
 
-// ---- T013: сессия со списка досок попадает на доску (US4, FR-008/FR-009, feature 017-assistant-chat) ----
+// ---- T013: сессия со списка досок на доску не привязывается и остаётся на списке досок (US4, FR-008/FR-009, feature 017-assistant-chat) ----
 
 const SEARCH_DIALOG_ID = 'd-search'
 const OPEN_SNIPPET = 'помоги разобраться с колонкой Планы'
@@ -726,7 +726,7 @@ async function openSessionOnListThenBoard(user: ReturnType<typeof userEvent.setu
   await screen.findByRole('button', { name: 'К списку досок' })
 }
 
-test('открытая на списке досок сессия без доски при входе на доску привязывается к ней и попадает в её список сессий', async () => {
+test('открытая на списке досок сессия без доски при входе на доску не привязывается и остаётся на списке досок', async () => {
   const session = dialog({
     id: SEARCH_DIALOG_ID,
     title: ACTIVE_ROW_TITLE,
@@ -739,18 +739,20 @@ test('открытая на списке досок сессия без доск
 
   await openSessionOnListThenBoard(user)
 
-  // Привязка: POST с boardId открытой доски.
-  await waitFor(() => {
-    const bound = bindingCalls().find((call) => call.path === `/api/assistant/dialogs/${SEARCH_DIALOG_ID}/board`)
-    expect(bound, 'должен быть отправлен POST /api/assistant/dialogs/{id}/board').toBeTruthy()
-    expect(JSON.parse(bound?.body ?? '{}')).toEqual({ boardId: BOARD_ID })
-  })
+  // Привязки нет: POST /api/assistant/dialogs/{id}/board не отправляется.
+  expect(bindingCalls(), 'сессия без доски не должна привязываться при входе на доску').toEqual([])
   // Переписка закрыта.
   await waitFor(() => expect(screen.queryByText(OPEN_SNIPPET), 'переписка должна закрыться при входе на доску').toBeNull())
   expect(screen.queryByRole('textbox', { name: 'Сообщение Брелло' })).toBeNull()
-  // Сессия видна в списке сессий открытой доски (после привязки сервер вернёт её в полке доски).
-  expect(await screen.findByText(ACTIVE_ROW_TITLE)).toBeTruthy()
+  // Список сессий открытой доски запрошен, но несвязанной сессии (boardId null) в нём нет: клиент фильтрует по boardId.
   await waitFor(() => expect(called('GET', `/api/assistant/dialogs?archived=false&boardId=${BOARD_ID}`)).toBe(true))
+  expect(screen.queryByText(ACTIVE_ROW_TITLE), 'несвязанная сессия не должна попадать в список сессий доски').toBeNull()
+  expect(bindingCalls(), 'привязка не должна появиться после загрузки списка доски').toEqual([])
+
+  // Возврат к списку досок: сессия по-прежнему там, без привязки.
+  await user.click(screen.getByRole('button', { name: 'К списку досок' }))
+  expect(await screen.findByText(ACTIVE_ROW_TITLE)).toBeTruthy()
+  expect(bindingCalls()).toEqual([])
 })
 
 test('сессия другой доски при входе на новую доску не привязывается: переписка закрыта, показан список сессий новой доски', async () => {
