@@ -1,6 +1,7 @@
 package com.brello.application
 
 import com.brello.domain.Board
+import com.brello.domain.BoardSummary
 import com.brello.domain.Card
 import com.brello.domain.Column
 import com.fasterxml.jackson.core.JsonProcessingException
@@ -32,6 +33,7 @@ class AssistantTools(
         mapOf(
             "list_boards" to this::listBoards,
             "read_board" to this::readBoard,
+            "search_cards" to this::searchCards,
             "create_board" to this::createBoard,
             "rename_board" to this::renameBoard,
             "create_column" to this::createColumn,
@@ -124,6 +126,58 @@ class AssistantTools(
     ): ToolResult {
         val board = boards.readBoard(uuid(args, "boardId"), NO_FILTER, userId)
         return boardResult(board, "доска «${board.name}» прочитана")
+    }
+
+    /**
+     * Поиск карточек по подстроке без учёта регистра в названии или описании.
+     * Пустой запрос — пустой результат, не ошибка. Имена меток, колонок и людей не ищутся.
+     */
+    private fun searchCards(
+        args: JsonNode,
+        userId: UUID,
+    ): ToolResult {
+        val query = optionalText(args, "query") ?: throw ValidationException("Нужен параметр query")
+        val boardId = args["boardId"]?.takeIf { it.isTextual && !it.isNull }?.let { uuid(args, "boardId") }
+        val trimmed = query.trim()
+        val node = json.createObjectNode()
+        val cards = node.putArray("cards")
+        if (trimmed.isNotEmpty()) {
+            val needle = trimmed.lowercase()
+            val labels = boards.listLabels().associateBy { it.id }
+            val summaries = boardId?.let { listOf(BoardSummary(it, "", 0)) } ?: boards.listBoards(userId)
+            summaries.forEach { summary ->
+                val board = boards.readBoard(summary.id, NO_FILTER, userId)
+                board.columns.forEach { column ->
+                    column.cards.forEach { card ->
+                        val matches = card.title.lowercase().contains(needle) || card.description.lowercase().contains(needle)
+                        if (matches) {
+                            cards.addObject().apply {
+                                put("cardId", card.id.toString())
+                                put("title", card.title)
+                                put("description", card.description)
+                                put("index", card.position)
+                                put("boardId", board.id.toString())
+                                put("boardName", board.name)
+                                put("columnId", column.id.toString())
+                                put("columnName", column.name)
+                                put("assigneeId", card.assigneeId?.toString())
+                                val cardLabels = putArray("labels")
+                                card.labelIds.forEach { labelId ->
+                                    labels[labelId]?.let {
+                                        cardLabels
+                                            .addObject()
+                                            .put("id", it.id.toString())
+                                            .put("name", it.name)
+                                            .put("color", it.color.value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return success(node, "поиск карточек выполнен: найдено ${cards.size()}")
     }
 
     private fun listLabels(
@@ -402,6 +456,13 @@ class AssistantTools(
             listOf(
                 spec("list_boards", "Список досок человека (id и название)."),
                 spec("read_board", "Прочитать доску: колонки с их id.", "boardId" to "string"),
+                spec(
+                    "search_cards",
+                    "Найти карточки по подстроке в названии или описании на доступных досках; переносить карточку можно только по id из этого поиска.",
+                    "query" to "string",
+                    "boardId" to "string",
+                    required = listOf("query"),
+                ),
                 spec("create_board", "Создать доску. Новая доска получает колонки по умолчанию.", "name" to "string"),
                 spec("rename_board", "Переименовать доску.", "boardId" to "string", "name" to "string"),
                 spec("create_column", "Добавить колонку в конец доски.", "boardId" to "string", "name" to "string"),

@@ -36,12 +36,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `search_cards` отдаёт карточку с `cardId`, `title`, `description`, `index`, `boardId`, `columnId`, `assigneeId` и `labels` (`id`, `name`, `color`); сценарий заглушки «перенеси» зовёт `search_cards`, затем `move_card` по этим id, и карточка стоит в названной колонке; просьба перенести карточку, которой нет, не меняет колонки; пустой запрос — пустой массив; карточка чужой доски не находится; JSON `read_board` и `create_board` без ключа карточек; промпт запрещает говорить об успехе без успешного инструмента и называет поиск карточек; повешенная метка видна в ответе поиска.
+- [x] T001 [P] [US1] Падающий тест в `backend/src/test/kotlin/com/brello/adapter/rest/AssistantTurnSpec.kt`: `search_cards` отдаёт карточку с `cardId`, `title`, `description`, `index`, `boardId`, `columnId`, `assigneeId` и `labels` (`id`, `name`, `color`); сценарий заглушки «перенеси» зовёт `search_cards`, затем `move_card` по этим id, и карточка стоит в названной колонке; просьба перенести карточку, которой нет, не меняет колонки; пустой запрос — пустой массив; карточка чужой доски не находится; JSON `read_board` и `create_board` без ключа карточек; промпт запрещает говорить об успехе без успешного инструмента и называет поиск карточек; повешенная метка видна в ответе поиска.
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantTools.kt` добавить `search_cards` по контракту `specs/018-search-cards/contracts/search-cards.md`. `read_board`, `create_board` и `move_card` не менять.
-- [ ] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` дописать системный текст: карточки не приходят с чтением и созданием доски; искать их только `search_cards`; id не выдумывать; при нескольких совпадениях не выбирать самому; не говорить, что карточка перенесена, создана или изменена, пока инструмент не вернул успех; ошибку называть неудачей; метки из ответа поиска, цвета только `cyan`, `magenta`, `green`, `amber`. Тест T001 зелёный.
+- [x] T002 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantTools.kt` добавить `search_cards` по контракту `specs/018-search-cards/contracts/search-cards.md`. `read_board`, `create_board` и `move_card` не менять.
+- [x] T003 [US1] В `backend/src/main/kotlin/com/brello/application/AssistantService.kt` дописать системный текст: карточки не приходят с чтением и созданием доски; искать их только `search_cards`; id не выдумывать; при нескольких совпадениях не выбирать самому; не говорить, что карточка перенесена, создана или изменена, пока инструмент не вернул успех; ошибку называть неудачей; метки из ответа поиска, цвета только `cyan`, `magenta`, `green`, `amber`. Тест T001 зелёный.
 
 **Checkpoint**: карточка находится поиском и переезжает
 
@@ -49,4 +49,4 @@
 
 ## Phase 4: Polish
 
-- [ ] T004 Пройти `specs/018-search-cards/quickstart.md` и поправить только расхождение текста с `specs/018-search-cards/spec.md`.
+- [x] T004 Пройти `specs/018-search-cards/quickstart.md` и поправить только расхождение текста с `specs/018-search-cards/spec.md`.

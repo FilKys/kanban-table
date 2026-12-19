@@ -616,6 +616,137 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             underscoreHits shouldContain with
             underscoreHits shouldNotContain without
         }
+
+        // ----- search_cards (018-search-cards) -----
+
+        "search_cards finds the card, moves it by the found ids and keeps foreign and empty queries out" {
+            // A card of alfa with a label, plus a card on a board of beta without access for alfa.
+            val boardId = createBoard("Поиск-доска")
+            val sourceColumnId = columnIds(boardId).first()
+            val doneColumnId = columnIds(boardId).last()
+            val cardAnswer =
+                post("/api/columns/$sourceColumnId/cards", """{"title":"Степа приложения","description":"заметка про степа"}""", alfa)
+            cardAnswer.status shouldBe 201
+            val cardId = json.readTree(cardAnswer.body)["id"].asText()
+            val labelAnswer = post("/api/labels", """{"name":"срочно","color":"amber"}""", alfa)
+            labelAnswer.status shouldBe 201
+            val label = json.readTree(labelAnswer.body)
+            post("/api/cards/$cardId/labels", """{"labelId":"${label["id"].asText()}"}""", alfa).status shouldBe 204
+
+            val foreignBoardId = createBoard("Поиск-чужая", beta)
+            val foreignColumnAnswer = get("/api/boards/$foreignBoardId", beta)
+            foreignColumnAnswer.status shouldBe 200
+            val foreignColumnId = json.readTree(foreignColumnAnswer.body)["columns"].first()["id"].asText()
+            val foreignAnswer = post("/api/columns/$foreignColumnId/cards", """{"title":"чужая-секрет-карточка"}""", beta)
+            foreignAnswer.status shouldBe 201
+            val foreignCardId = json.readTree(foreignAnswer.body)["id"].asText()
+
+            // A named card moves to the named column: search_cards then move_card by the found ids.
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+            send(dialogId, "перенеси карточку степа в колонку $doneColumnId")
+            pollUntilIdle(dialogId)
+
+            val moveRequests = stub.requests.filter { it.lastUserText.contains("перенеси карточку степа") }
+            // The last request carries the whole turn history: first search_cards, then move_card.
+            val moveRequest = moveRequests.last { it.toolCalls.map { c -> c.first } == listOf("search_cards", "move_card") }
+            moveRequest.toolCalls.map { c -> c.first } shouldBe listOf("search_cards", "move_card")
+
+            val searchContent = moveRequest.toolContents.firstOrNull { json.readTree(it).has("cards") }
+            searchContent shouldNotBe null
+            val searchJson = json.readTree(searchContent!!)
+            val found = searchJson["cards"].firstOrNull()
+            found shouldNotBe null
+            found!!["cardId"].asText() shouldBe cardId
+            found["title"].asText() shouldBe "Степа приложения"
+            found["description"].asText() shouldBe "заметка про степа"
+            found["index"].isNumber shouldBe true
+            found["boardId"].asText() shouldBe boardId
+            found["boardName"].asText() shouldBe "Поиск-доска"
+            found["columnId"].asText() shouldBe sourceColumnId
+            found["columnName"].asText() shouldBe "Сделать"
+            found["assigneeId"].textOrNull() shouldBe null
+            val foundLabels = found["labels"].toList()
+            foundLabels.map { it["id"].asText() } shouldBe listOf(label["id"].asText())
+            foundLabels.single()["name"].asText() shouldBe "срочно"
+            foundLabels.single()["color"].asText() shouldBe "amber"
+
+            val moveArguments = moveRequest.toolCalls.last().second
+            json.readTree(moveArguments)["cardId"].asText() shouldBe cardId
+            json.readTree(moveArguments)["columnId"].asText() shouldBe doneColumnId
+            columns(boardId).last()["cards"].map { it["id"].asText() } shouldContain cardId
+            columns(boardId).first()["cards"].map { it["id"].asText() } shouldNotContain cardId
+
+            // The system prompt names the card search tool and forbids unbacked success claims.
+            moveRequests.first().systemText shouldContain "search_cards"
+            moveRequests.first().systemText shouldContain "успех"
+
+            // A missing card: only search_cards runs, nothing moves, no success claim.
+            val missingDialog = createDialogWithBoard(boardId)["id"].asText()
+            send(missingDialog, "перенеси карточку нет-такой-карточки в колонку $doneColumnId")
+            val missingPolls = pollUntilIdle(missingDialog)
+
+            val missingRequests = stub.requests.filter { it.lastUserText.contains("нет-такой-карточки") }
+            val missingSearch = missingRequests.last { it.toolCalls.map { c -> c.first } == listOf("search_cards") }
+            missingSearch.toolCalls.map { c -> c.first } shouldBe listOf("search_cards")
+            val missingResult = json.readTree(missingSearch.toolContents.first())
+            missingResult.has("cards") shouldBe true
+            missingResult["cards"].size() shouldBe 0
+            // The card stayed where the earlier move left it: nothing changed column.
+            columns(boardId).last()["cards"].map { it["id"].asText() } shouldContain cardId
+            columns(boardId).first()["cards"].map { it["id"].asText() } shouldNotContain cardId
+            val finalText = entries(missingPolls.last()).filter { it["kind"].asText() == "assistant" }.last()["body"].asText()
+            finalText.lowercase() shouldNotContain "перенесена"
+
+            // An empty and a blank query answer an empty array, not a tool error.
+            send(missingDialog, "найди карточку пустой запрос")
+            pollUntilIdle(missingDialog)
+
+            val emptyRequests = stub.requests.filter { it.lastUserText.contains("пустой запрос") }
+            val emptyRequest = emptyRequests.last { it.toolCalls.map { c -> c.first } == listOf("search_cards", "search_cards") }
+            emptyRequest.toolCalls.map { c -> c.first } shouldBe listOf("search_cards", "search_cards")
+            emptyRequest.toolCalls.map { json.readTree(it.second)["query"].asText() } shouldBe listOf("", "   ")
+            val emptyResults = emptyRequest.toolContents.filter { json.readTree(it).has("cards") }
+            emptyResults.size shouldBe 2
+            emptyResults.forEach { content ->
+                val cards = json.readTree(content)["cards"]
+                cards.isArray shouldBe true
+                cards.size() shouldBe 0
+            }
+
+            // A card of a board without access is not found.
+            send(missingDialog, "найди карточку чужая-секрет-карточка")
+            pollUntilIdle(missingDialog)
+
+            val foreignRequests = stub.requests.filter { it.lastUserText.contains("чужая-секрет-карточка") }
+            val foreignSearch = foreignRequests.last { it.toolCalls.map { c -> c.first } == listOf("search_cards") }
+            foreignSearch.toolCalls.map { c -> c.first } shouldBe listOf("search_cards")
+            val foreignResult = json.readTree(foreignSearch.toolContents.first())
+            foreignResult.has("cards") shouldBe true
+            foreignResult["cards"].size() shouldBe 0
+            foreignResult.toString() shouldNotContain foreignCardId
+
+            // read_board and create_board snapshots carry no cards.
+            val readDialog = createDialog()
+            send(readDialog, "покажи доску поиска $boardId")
+            pollUntilIdle(readDialog)
+
+            val readRequests = stub.requests.filter { it.lastUserText.contains("покажи доску поиска") }
+            val readJson = json.readTree(readRequests.last { it.toolContents.isNotEmpty() }.toolContents.first())
+            readJson.has("columns") shouldBe true
+            readJson.has("cards") shouldBe false
+            readJson.toString() shouldNotContain cardId
+
+            val createdDialog = createDialog()
+            send(createdDialog, "Создай доску поиск-создание")
+            pollUntilIdle(createdDialog)
+
+            val createdRequests = stub.requests.filter { it.lastUserText.contains("Создай доску поиск-создание") }
+            val createdJson = json.readTree(createdRequests.first { it.toolContents.isNotEmpty() }.toolContents.first())
+            createdJson.has("boardId") shouldBe true
+            createdJson.has("columns") shouldBe true
+            createdJson.has("cards") shouldBe false
+            createdJson.toString() shouldNotContain "\"cards\""
+        }
     }
 
     /** What the stub saw for one chat completion call. */
@@ -624,6 +755,12 @@ class AssistantTurnSpec : BrelloHttpSpec() {
         val lastUserText: String,
         /** All message contents joined, so the checks do not depend on JSON escaping. */
         val contents: String,
+        /** Content of the system message, so prompt rules are checked verbatim. */
+        val systemText: String,
+        /** Tool calls of the request as (name, raw arguments JSON) pairs. */
+        val toolCalls: List<Pair<String, String>>,
+        /** Contents of the role "tool" messages, each a JSON string of a tool result. */
+        val toolContents: List<String>,
     )
 
     /** Scripted OpenAI-compatible endpoint: POST /v1/chat/completions. */
@@ -752,6 +889,15 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                     compact = compact,
                     lastUserText = userText,
                     contents = messages.joinToString("\n") { it.path("content").asText("") },
+                    systemText = messages.firstOrNull { it["role"].asText() == "system" }?.path("content")?.asText("") ?: "",
+                    toolCalls =
+                        messages.flatMap { message ->
+                            message.path("tool_calls").toList().map { call ->
+                                val function = call.path("function")
+                                function.path("name").asText("") to function.path("arguments").asText("")
+                            }
+                        },
+                    toolContents = messages.filter { it["role"].asText() == "tool" }.map { it.path("content").asText("") },
                 )
             if (compact) return text(SUMMARY, promptTokens = 500)
 
@@ -777,6 +923,23 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 userText.contains("пустое окно") && userTurns == 1 -> text("стоп", promptTokens = 14000)
                 userText.contains("Создай доску test-test") -> createBoardScript("test-test", toolResult)
                 userText.contains("Создай доску привязка-новая") -> createBoardScript("привязка-новая", toolResult)
+                userText.contains("Создай доску поиск-создание") -> createBoardScript("поиск-создание", toolResult)
+                userText.contains("перенеси карточку") -> moveCardScript(userText, toolResult)
+                userText.contains("пустой запрос") -> emptySearchScript(messages, toolResult)
+                userText.contains("чужая-секрет-карточка") ->
+                    if (toolResult ==
+                        null
+                    ) {
+                        toolCall("search_cards", mapOf("query" to "чужая-секрет-карточка"))
+                    } else {
+                        text("Ничего не нашёл.")
+                    }
+                userText.contains("покажи доску поиска") ->
+                    if (toolResult == null) {
+                        toolCall("read_board", mapOf("boardId" to UUID_PATTERN.find(userText)!!.value))
+                    } else {
+                        text("Принято.")
+                    }
                 userText.contains("удали колонку") -> deleteColumnScript(userText, toolResult)
                 userText.contains("добавь колонку") -> addColumnScript(messages, toolResult)
                 userText.contains("список досок") ->
@@ -838,6 +1001,40 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             }
             val firstColumn = toolResult.path("columns").firstOrNull() ?: return text("Принято.")
             return toolCall("delete_column", mapOf("columnId" to firstColumn["id"].asText()))
+        }
+
+        /**
+         * search_cards for the card named in the text, then move_card to the column
+         * id named in the text, using only ids from the search result.
+         */
+        private fun moveCardScript(
+            userText: String,
+            toolResult: JsonNode?,
+        ): String {
+            val columnId = Regex("колонку ([0-9a-f-]{36})").find(userText)?.groupValues?.get(1) ?: return text("Нет колонки.")
+            if (toolResult == null) {
+                val query = if (userText.contains("степа")) "степа" else "нет-такой-карточки"
+                return toolCall("search_cards", mapOf("query" to query))
+            }
+            if (toolResult.has("cards")) {
+                val card = toolResult.path("cards").firstOrNull() ?: return text("Карточку не нашёл — перенос не сделан.")
+                return toolCall("move_card", mapOf("cardId" to card["cardId"].asText(), "columnId" to columnId, "index" to 0))
+            }
+            return text("Карточка перенесена.")
+        }
+
+        /** search_cards with "" then "   ", then stops: both must answer an empty array, not a tool error. */
+        private fun emptySearchScript(
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            val lastUserIndex = messages.indexOfLast { it["role"].asText() == "user" }
+            val doneTools = messages.drop(lastUserIndex + 1).count { it["role"].asText() == "tool" }
+            return when {
+                toolResult == null || doneTools == 0 -> toolCall("search_cards", mapOf("query" to ""))
+                doneTools == 1 -> toolCall("search_cards", mapOf("query" to "   "))
+                else -> text("Ничего не нашёл.")
+            }
         }
 
         private fun usage(promptTokens: Int) =
