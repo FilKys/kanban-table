@@ -1639,6 +1639,43 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             request.toolContents.joinToString("\n") shouldNotContain "Перечень скрытая карточка"
         }
 
+        "T001 search_cards with an empty query and the boardId of a board without access does not leak that board's cards" {
+            val ownBoardId = createBoard("Перечень-своя-доска")
+            createCardRest(columnIds(ownBoardId).first(), "Перечень своя карточка")
+            val foreignBoardId = createBoard("Перечень-закрытая-доска", beta)
+            val foreignColumnAnswer = get("/api/boards/$foreignBoardId", beta)
+            foreignColumnAnswer.status shouldBe 200
+            val foreignColumnId = json.readTree(foreignColumnAnswer.body)["columns"].first()["id"].asText()
+            val foreignAnswer = post("/api/columns/$foreignColumnId/cards", """{"title":"Перечень чужая закрытая карточка"}""", beta)
+            foreignAnswer.status shouldBe 201
+            val foreignCardId = json.readTree(foreignAnswer.body)["id"].asText()
+            val dialogId = createDialogWithBoard(ownBoardId)["id"].asText()
+
+            val phrase = "перечисли все задачи чужой доски $foreignBoardId"
+            send(dialogId, phrase)
+            val polls = pollUntilIdle(dialogId)
+
+            val request = stub.requests.last { it.lastUserText.contains(phrase) }
+            val searchCall = request.toolCalls.first { it.first == "search_cards" }
+            val searchArguments = json.readTree(searchCall.second)
+            searchArguments.path("query").asText("<missing>") shouldBe ""
+            // The stub takes boardId from the user message, not from the bound board.
+            searchArguments.path("boardId").asText("<missing>") shouldBe foreignBoardId
+            searchArguments.path("boardId").asText("<missing>") shouldNotBe ownBoardId
+
+            // The result is an error or an empty list; the foreign card never shows up.
+            val result = lastToolResults().first { it.has("cards") || it.has("error") }
+            if (result.has("cards")) {
+                result["cards"].isArray shouldBe true
+                result["cards"].size() shouldBe 0
+            }
+            val toolContents = request.toolContents.joinToString("\n")
+            toolContents shouldNotContain foreignCardId
+            toolContents shouldNotContain "Перечень чужая закрытая карточка"
+            val answer = entries(polls.last()).last { it["kind"].asText() == "assistant" }["body"].asText()
+            answer shouldNotContain "Перечень чужая закрытая карточка"
+        }
+
         "T001 read_board of the bound board still carries columns and no cards" {
             val boardId = createBoard("Перечень-снимок")
             val cardId = createCardRest(columnIds(boardId).first(), "Перечень снимок карточка", "описание снимка")
@@ -1988,6 +2025,7 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 userText.contains("Создай доску привязка-новая") -> createBoardScript("привязка-новая", toolResult)
                 userText.contains("удали колонку") -> deleteColumnScript(userText, toolResult)
                 // 021: unique phrases, matched before the generic «заведи»/«повесь»/«создай карточку» branches
+                userText.contains("перечисли все задачи чужой доски") -> foreignBoardInventoryScript(userText, toolResult)
                 userText.contains("перечисли все задачи этой доски") -> boardInventoryScript(messages, toolResult)
                 userText.contains("перечисли карточки без названия доски") -> inventoryWithoutBoardScript(toolResult)
                 userText.contains("проставь метки задачам этой доски") -> labelExistingCardsScript(messages, toolResult)
@@ -2109,6 +2147,23 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             val titles = toolResult.path("cards").map { it["title"].asText() }
             if (titles.isEmpty()) return text("На доске карточек нет.")
             return text("Задачи доски: ${titles.joinToString("; ")}.")
+        }
+
+        /**
+         * 021 "перечисли все задачи чужой доски <uuid>": search_cards with an empty query and the boardId
+         * embedded in the user message (not the bound board), then stop without echoing any card title.
+         */
+        private fun foreignBoardInventoryScript(
+            userText: String,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val boardId =
+                    Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").find(userText)?.value
+                        ?: return text("Нет доски.")
+                return toolCall("search_cards", mapOf("query" to "", "boardId" to boardId))
+            }
+            return text("Ничего не нашёл.")
         }
 
         /** 021: search_cards with an empty query and NO boardId, then stop; the result must stay empty. */
