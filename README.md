@@ -77,4 +77,4 @@ docker compose down
 
 ## Разработка с AI
 
-Как вели разработку с Grok Build и ZCode — процесс, решения, ошибки, диалоги и смена требований — в [REPORT.md](REPORT.md).
+Как вели разработку доски с Grok Build и ZCode — процесс, решения, ошибки, диалоги и смена требований — в [REPORT.md](REPORT.md). Помощник на сайте, release v2 — в [REPORT_V2.md](REPORT_V2.md).
