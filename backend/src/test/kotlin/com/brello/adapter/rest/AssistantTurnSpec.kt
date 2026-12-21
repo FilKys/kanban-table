@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.Spec
 import io.kotest.matchers.collections.shouldBeIn
 import io.kotest.matchers.collections.shouldContain
@@ -1560,6 +1561,255 @@ class AssistantTurnSpec : BrelloHttpSpec() {
             response.status shouldBe 400
             activeDialogIds() shouldBe before
         }
+
+        // ----- Все задачи названной доски (021-assistant-board-cards) -----
+
+        /** The prompt (lowercased) must name at least one of the fragments; wording is not pinned verbatim. */
+        fun promptShouldMention(
+            prompt: String,
+            what: String,
+            vararg fragments: String,
+        ) {
+            val lower = prompt.lowercase()
+            withClue("system prompt should $what, one of ${fragments.toList()}") {
+                fragments.any { lower.contains(it.lowercase()) } shouldBe true
+            }
+        }
+
+        /** Tool results (parsed JSON) of the last request the stub saw. */
+        fun lastToolResults(): List<JsonNode> = stub.requests.last().toolContents.map { json.readTree(it) }
+
+        "T001 a request for all tasks of the board gets every card of that board through search_cards with an empty query and boardId" {
+            val boardId = createBoard("Перечень-доска")
+            val columnId = columnIds(boardId).first()
+            val firstCard = createCardRest(columnId, "Перечень первая карточка", "первое описание перечня")
+            val secondCard = createCardRest(columnId, "Перечень вторая карточка", "второе описание перечня")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "перечисли все задачи этой доски")
+            val polls = pollUntilIdle(dialogId)
+
+            val request = stub.requests.last { it.lastUserText.contains("перечисли все задачи этой доски") }
+            val searchCall = request.toolCalls.first { it.first == "search_cards" }
+            val searchArguments = json.readTree(searchCall.second)
+            searchArguments.path("query").asText("<missing>") shouldBe ""
+            searchArguments.path("boardId").asText("<missing>") shouldBe boardId
+
+            val inventory = lastToolResults().first { it.has("cards") }
+            inventory.has("error") shouldBe false
+            val cards = inventory["cards"]
+            cards.isArray shouldBe true
+            cards.size() shouldBe 2
+            // Board order: the column's cards by position.
+            cards.map { it["cardId"].asText() } shouldBe listOf(firstCard, secondCard)
+            cards.map { it["title"].asText() } shouldBe listOf("Перечень первая карточка", "Перечень вторая карточка")
+            cards.forEach { it["boardId"].asText() shouldBe boardId }
+
+            // The reply is built from the tool result and names both titles, not "no tasks".
+            val answer = entries(polls.last()).last { it["kind"].asText() == "assistant" }["body"].asText()
+            answer shouldContain "Перечень первая карточка"
+            answer shouldContain "Перечень вторая карточка"
+
+            // read_board is not needed for the inventory; if the model used it, it still shows no cards.
+            lastToolResults().filter { it.has("columns") }.forEach { snapshot ->
+                snapshot.has("cards") shouldBe false
+                snapshot.toString() shouldNotContain firstCard
+                snapshot.toString() shouldNotContain secondCard
+            }
+        }
+
+        "T001 search_cards with an empty query and no boardId stays empty even when the board has cards" {
+            val boardId = createBoard("Перечень-без-доски")
+            createCardRest(columnIds(boardId).first(), "Перечень скрытая карточка")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "перечисли карточки без названия доски")
+            pollUntilIdle(dialogId)
+
+            val request = stub.requests.last { it.lastUserText.contains("перечисли карточки без названия доски") }
+            val searchCall = request.toolCalls.first { it.first == "search_cards" }
+            val searchArguments = json.readTree(searchCall.second)
+            searchArguments.path("query").asText("<missing>") shouldBe ""
+            searchArguments.has("boardId") shouldBe false
+
+            val result = lastToolResults().first { it.has("cards") }
+            result.has("error") shouldBe false
+            result["cards"].isArray shouldBe true
+            result["cards"].size() shouldBe 0
+            request.toolContents.joinToString("\n") shouldNotContain "Перечень скрытая карточка"
+        }
+
+        "T001 read_board of the bound board still carries columns and no cards" {
+            val boardId = createBoard("Перечень-снимок")
+            val cardId = createCardRest(columnIds(boardId).first(), "Перечень снимок карточка", "описание снимка")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "прочитай доску снимок без карточек")
+            pollUntilIdle(dialogId)
+
+            val request = stub.requests.last { it.lastUserText.contains("прочитай доску снимок без карточек") }
+            request.toolCalls.map { it.first } shouldContain "read_board"
+            val snapshot = lastToolResults().first { it.has("columns") }
+            snapshot["columns"].isArray shouldBe true
+            snapshot["columns"].size() shouldBe 3
+            snapshot.has("cards") shouldBe false
+            snapshot.toString() shouldNotContain cardId
+            snapshot.toString() shouldNotContain "Перечень снимок карточка"
+        }
+
+        "T001 the system prompt asks for a full inventory by an empty search with boardId and forbids claiming there are no cards before it is empty" {
+            val boardId = createBoard("Перечень-промпт")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "перечисли все задачи этой доски")
+            pollUntilIdle(dialogId)
+
+            val prompt = stub.requests.last { it.lastUserText.contains("перечисли все задачи этой доски") }.systemText
+            prompt shouldContain "search_cards"
+            prompt shouldContain "boardId"
+            promptShouldMention(
+                prompt,
+                "mention the empty query",
+                "пустой query",
+                "пустым query",
+                "пустого query",
+                "query пуст",
+                "пустой запрос",
+                "пустым запросом",
+                "пустой поиск",
+                "пустым поиском",
+            )
+            promptShouldMention(
+                prompt,
+                "say that the empty search with boardId lists all cards of the board",
+                "все карточки доски",
+                "все карточки этой доски",
+                "всех карточек доски",
+                "всех карточек этой доски",
+                "полный перечень",
+            )
+            promptShouldMention(
+                prompt,
+                "forbid claiming there are no cards until the inventory is empty",
+                "карточек нет",
+                "карточек на доске нет",
+                "нет карточек",
+                "задач нет",
+                "нет задач",
+                "карточек не существует",
+            )
+        }
+
+        "T003 a request to label the tasks of the board attaches catalog labels to existing cards by title or description" {
+            val boardId = createBoard("Метки-лежащие")
+            val columnId = columnIds(boardId).first()
+            val bugCard = createCardRest(columnId, "Нет отображения картинки", "Картинка не отображается, это баг")
+            val docCard = createCardRest(columnId, "Написать документацию")
+            val fixCard = createCardRest(columnId, "Починить кнопку")
+            val bugId = labelIdByName("Баг")
+            val docId = labelIdByName("Документация")
+            val catalogBefore =
+                json
+                    .readTree(get("/api/labels", alfa).body)
+                    .map { it["name"].asText() }
+                    .toSet()
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "проставь метки задачам этой доски по названию или описанию")
+            pollUntilIdle(dialogId)
+
+            val request = stub.requests.last { it.lastUserText.contains("проставь метки задачам этой доски") }
+            val callNames = request.toolCalls.map { it.first }
+            callNames shouldContain "search_cards"
+            callNames shouldContain "list_labels"
+            callNames shouldContain "attach_label"
+            callNames shouldNotContain "create_label"
+
+            // The inventory is an empty-query search on the bound board.
+            val searchArguments = json.readTree(request.toolCalls.first { it.first == "search_cards" }.second)
+            searchArguments.path("query").asText("<missing>") shouldBe ""
+            searchArguments.path("boardId").asText("<missing>") shouldBe boardId
+            val inventory = lastToolResults().first { it.has("cards") }
+            inventory["cards"].map { it["cardId"].asText() } shouldContainAll listOf(bugCard, docCard, fixCard)
+
+            // Ids in attach_label come from the search and the catalog, nothing is invented.
+            val attached =
+                request.toolCalls
+                    .filter { it.first == "attach_label" }
+                    .map { json.readTree(it.second).let { args -> args["cardId"].asText() to args["labelId"].asText() } }
+            attached shouldContainAll listOf(bugCard to bugId, docCard to docId)
+            attached.map { it.first } shouldNotContain fixCard
+
+            labelIdsOfCard(boardId, bugCard) shouldBe listOf(bugId)
+            labelIdsOfCard(boardId, docCard) shouldBe listOf(docId)
+            labelIdsOfCard(boardId, fixCard) shouldBe emptyList()
+            json
+                .readTree(get("/api/labels", alfa).body)
+                .map { it["name"].asText() }
+                .toSet() shouldBe catalogBefore
+        }
+
+        "T003 the system prompt tells the model to list the board cards, match the catalog by title or description and not claim full success after a stopped turn" {
+            val boardId = createBoard("Метки-лежащие-промпт")
+            val dialogId = createDialogWithBoard(boardId)["id"].asText()
+
+            send(dialogId, "проставь метки задачам этой доски по названию или описанию")
+            pollUntilIdle(dialogId)
+
+            val prompt = stub.requests.last { it.lastUserText.contains("проставь метки задачам этой доски") }.systemText
+            prompt shouldContain "search_cards"
+            prompt shouldContain "list_labels"
+            prompt shouldContain "attach_label"
+            prompt shouldContain "boardId"
+            promptShouldMention(
+                prompt,
+                "list the cards of the board by an empty search first",
+                "пустой query",
+                "пустым query",
+                "пустого query",
+                "query пуст",
+                "пустой запрос",
+                "пустым запросом",
+                "пустой поиск",
+                "пустым поиском",
+            )
+            promptShouldMention(
+                prompt,
+                "match existing cards with the catalog by title or description",
+                "по названию или описанию",
+                "названию и описанию",
+                "названием или описанием",
+                "названия или описания",
+                "названия и описания",
+            )
+            promptShouldMention(
+                prompt,
+                "apply to cards that already lie on the board",
+                "лежащ",
+                "существующим карточкам",
+                "уже созданным карточкам",
+                "карточкам доски",
+                "каждой карточки доски",
+                "каждой карточки этой доски",
+            )
+            promptShouldMention(
+                prompt,
+                "forbid inventing ids",
+                "не выдумыв",
+                "не придумыв",
+            )
+            promptShouldMention(
+                prompt,
+                "forbid claiming full success when the turn stopped on the tool limit",
+                "полный успех",
+                "полного успеха",
+                "не все метки",
+                "все метки проставлены",
+                "все метки повешены",
+                "предел",
+                "лимит",
+            )
+        }
     }
 
     /** What the stub saw for one chat completion call. */
@@ -1737,6 +1987,10 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 userText.contains("Создай доску test-test") -> createBoardScript("test-test", toolResult)
                 userText.contains("Создай доску привязка-новая") -> createBoardScript("привязка-новая", toolResult)
                 userText.contains("удали колонку") -> deleteColumnScript(userText, toolResult)
+                // 021: unique phrases, matched before the generic «заведи»/«повесь»/«создай карточку» branches
+                userText.contains("перечисли все задачи этой доски") -> boardInventoryScript(messages, toolResult)
+                userText.contains("перечисли карточки без названия доски") -> inventoryWithoutBoardScript(toolResult)
+                userText.contains("проставь метки задачам этой доски") -> labelExistingCardsScript(messages, toolResult)
                 userText.contains("прочитай доску") -> readBoardScript(messages, toolResult)
                 // 018: подписи без кавычек — поиск search_cards, потом read_board и move_card по найденным id
                 userText.contains("что на карточке") ->
@@ -1830,6 +2084,84 @@ class AssistantTurnSpec : BrelloHttpSpec() {
                 return toolCall("read_board", mapOf("boardId" to boardId))
             }
             return text("Прочитал доску.")
+        }
+
+        /** boardId from the "Текущая доска диалога: id ..." line of the system prompt, or null without a bound board. */
+        private fun boundBoardId(messages: List<JsonNode>): String? =
+            messages
+                .firstOrNull { it["role"].asText() == "system" }
+                ?.path("content")
+                ?.asText("")
+                ?.let { Regex("Текущая доска диалога: id ([0-9a-f-]{36})").find(it)?.groupValues?.get(1) }
+
+        /**
+         * 021 "перечисли все задачи этой доски": search_cards with an empty query and the bound
+         * boardId from the system prompt, then stop with a text naming every title of the result.
+         */
+        private fun boardInventoryScript(
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val boardId = boundBoardId(messages) ?: return text("Нет текущей доски.")
+                return toolCall("search_cards", mapOf("query" to "", "boardId" to boardId))
+            }
+            val titles = toolResult.path("cards").map { it["title"].asText() }
+            if (titles.isEmpty()) return text("На доске карточек нет.")
+            return text("Задачи доски: ${titles.joinToString("; ")}.")
+        }
+
+        /** 021: search_cards with an empty query and NO boardId, then stop; the result must stay empty. */
+        private fun inventoryWithoutBoardScript(toolResult: JsonNode?): String {
+            if (toolResult == null) return toolCall("search_cards", mapOf("query" to ""))
+            return text("Ничего не нашёл.")
+        }
+
+        /**
+         * 021 "проставь метки задачам этой доски": search_cards with an empty query and the bound
+         * boardId, list_labels, then attach_label for every catalog label whose name matches a word
+         * of the card title or description (case-insensitive, same word rule as attachLabelScript).
+         * Ids come only from the tool results; create_label is never called.
+         */
+        private fun labelExistingCardsScript(
+            messages: List<JsonNode>,
+            toolResult: JsonNode?,
+        ): String {
+            if (toolResult == null) {
+                val boardId = boundBoardId(messages) ?: return text("Нет текущей доски.")
+                return toolCall("search_cards", mapOf("query" to "", "boardId" to boardId))
+            }
+            val nodes = toolNodes(messages)
+            val cards = nodes.firstOrNull { it.has("cards") }?.path("cards")?.toList() ?: return text("Принято.")
+            if (cards.isEmpty()) return text("На доске карточек нет.")
+            val catalog = nodes.firstOrNull { it.has("labels") && !it.has("cards") } ?: return toolCall("list_labels", emptyMap())
+
+            val attached =
+                nodes
+                    .filter { it.has("cardId") && it.has("labelId") && !it.has("cards") }
+                    .map { it["cardId"].asText() to it["labelId"].asText() }
+                    .toSet()
+            val wanted =
+                cards.flatMap { card ->
+                    val words =
+                        "${card["title"].asText()} ${card["description"].asText("")}"
+                            .lowercase()
+                            .split(Regex("[^\\p{L}\\p{N}]+"))
+                            .filter { it.isNotEmpty() }
+                    catalog
+                        .path("labels")
+                        .filter { label -> words.any { word -> labelMatchesWord(word, label["name"].asText()) } }
+                        // labels that differ only in case are one label for the model; prefer the capitalised one
+                        .groupBy { it["name"].asText().lowercase() }
+                        .map { group -> group.value.maxBy { label -> if (label["name"].asText()[0].isUpperCase()) 1 else 0 }["id"].asText() }
+                        .map { labelId -> card["cardId"].asText() to labelId }
+                }
+            val pending = wanted.firstOrNull { it !in attached }
+            return if (pending == null) {
+                text("Метки проставлены.")
+            } else {
+                toolCall("attach_label", mapOf("cardId" to pending.first, "labelId" to pending.second))
+            }
         }
 
         /**

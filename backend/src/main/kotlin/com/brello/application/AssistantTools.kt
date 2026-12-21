@@ -133,7 +133,8 @@ class AssistantTools(
 
     /**
      * Поиск карточек по подстроке без учёта регистра в названии или описании.
-     * Пустой запрос — пустой результат, не ошибка. Имена меток, колонок и людей не ищутся.
+     * Пустой запрос без boardId — пустой результат, не ошибка; пустой запрос с boardId — все карточки этой доски
+     * (колонки как на доске, карточки по позиции). Имена меток, колонок и людей не ищутся.
      */
     private fun searchCards(
         args: JsonNode,
@@ -144,7 +145,7 @@ class AssistantTools(
         val trimmed = query.trim()
         val node = json.createObjectNode()
         val cards = node.putArray("cards")
-        if (trimmed.isNotEmpty()) {
+        if (trimmed.isNotEmpty() || boardId != null) {
             val needle = trimmed.lowercase()
             val labels = boards.listLabels().associateBy { it.id }
             val summaries = boardId?.let { listOf(BoardSummary(it, "", 0)) } ?: boards.listBoards(userId)
@@ -152,7 +153,10 @@ class AssistantTools(
                 val board = boards.readBoard(summary.id, NO_FILTER, userId)
                 board.columns.forEach { column ->
                     column.cards.forEach { card ->
-                        val matches = card.title.lowercase().contains(needle) || card.description.lowercase().contains(needle)
+                        val matches =
+                            trimmed.isEmpty() ||
+                                card.title.lowercase().contains(needle) ||
+                                card.description.lowercase().contains(needle)
                         if (matches) {
                             cards.addObject().apply {
                                 put("cardId", card.id.toString())
@@ -486,7 +490,8 @@ class AssistantTools(
                 spec("read_board", "Прочитать доску: колонки с их id, без карточек.", "boardId" to "string"),
                 spec(
                     "search_cards",
-                    "Найти карточки по подстроке в названии или описании на доступных досках; переносить карточку можно только по id из этого поиска.",
+                    "Найти карточки по подстроке в названии или описании на доступных досках; переносить карточку можно только по id из этого поиска. " +
+                        "Пустой query вместе с boardId возвращает все карточки этой доски (полный перечень); пустой query без boardId даёт пустой список.",
                     "query" to "string",
                     "boardId" to "string",
                     required = listOf("query"),
