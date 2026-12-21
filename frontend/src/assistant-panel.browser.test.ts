@@ -337,4 +337,44 @@ describe('FR-011: пузырь человека циановый, пузырь �
     // И пузыри не одного цвета: подмена любого из двух ломает хотя бы одно из условий выше.
     expect(`${user.r},${user.g},${user.b}`).not.toBe(`${brello.r},${brello.g},${brello.b}`)
   })
+
+  test('рамка и имя инструмента в реплике-результате янтарные, три рамки попарно различаются', async () => {
+    await openDialogView([
+      { id: 'e-1', kind: 'user', body: 'переименуй колонку', toolName: null },
+      { id: 'e-2', kind: 'assistant', body: 'сейчас переименую', toolName: null },
+      { id: 'e-3', kind: 'tool', body: 'колонка переименована', toolName: 'rename_column' },
+    ])
+    await waitFor('.assistant-entry.assistant-user')
+    await waitFor('.assistant-entry.assistant-assistant')
+    await waitFor('.assistant-entry.assistant-tool')
+
+    const userEl = document.querySelector('.assistant-entry.assistant-user') as HTMLElement
+    const brelloEl = document.querySelector('.assistant-entry.assistant-assistant') as HTMLElement
+    const toolEl = document.querySelector('.assistant-entry.assistant-tool') as HTMLElement
+    const nameEl = toolEl.querySelector('.assistant-tool-name') as HTMLElement
+    const amber = getComputedStyle(document.documentElement).getPropertyValue('--amber').trim()
+    const user = borderColorChannels(userEl)
+    const brello = borderColorChannels(brelloEl)
+    const tool = borderColorChannels(toolEl)
+    const nameColor = getComputedStyle(nameEl).color
+    const nameMatch = nameColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+    if (!nameMatch) throw new Error(`не разобрал color: ${nameColor}`)
+    const name = { r: Number(nameMatch[1]), g: Number(nameMatch[2]), b: Number(nameMatch[3]) }
+
+    // Янтарь --amber: #ffb020 — красный канал сильно выше синего.
+    expect(
+      tool.r > tool.b + 100,
+      `рамка реплики-результата инструмента (${amber}) должна быть янтарной: rgba(${tool.r}, ${tool.g}, ${tool.b})`,
+    ).toBe(true)
+    expect(
+      name.r > name.b + 100,
+      `имя инструмента (${amber}) должно быть янтарным: rgba(${name.r}, ${name.g}, ${name.b})`,
+    ).toBe(true)
+    // Три рамки попарно разных цветов.
+    const keys = [user, brello, tool].map((c) => `${c.r},${c.g},${c.b}`)
+    expect(
+      new Set(keys).size === 3,
+      `рамки человека, Брелло и инструмента должны попарно различаться: ${keys.join(' | ')}`,
+    ).toBe(true)
+  })
 })
